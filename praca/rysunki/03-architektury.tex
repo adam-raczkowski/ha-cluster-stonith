@@ -1,0 +1,32 @@
+\begin{tikzpicture}[
+    w/.style={wezel, font=\footnotesize, minimum width=2.3cm, minimum height=0.95cm},
+    dysk/.style={draw=black!70, thick, rounded corners=2pt, fill=black!7, align=center,
+                 font=\scriptsize, inner sep=3pt},
+    uw/.style={opis, text width=5.9cm, bezdziel},
+  ]
+  \node[font=\small\bfseries] at (3.0,1.3) {a) dysk współdzielony};
+  \node[w] (a1) at (0.9,0) {\textbf{węzeł 1}};
+  \node[w] (a2) at (5.1,0) {\textbf{węzeł 2}};
+  \draw[kDirect] (a1) -- node[opis, above] {komunikacja} node[opis, below] {klastra} (a2);
+  \node[dysk, minimum width=5.9cm, minimum height=0.95cm] (arr) at (3.0,-2.2)
+    {\textbf{macierz dyskowa} -- jedna kopia danych\\sieć SAN: Fibre Channel albo iSCSI};
+  \draw[kLan] (a1.south) -- (a1.south |- arr.north);
+  \draw[kLan] (a2.south) -- (a2.south |- arr.north);
+  \node[uw, text=cAlarm, anchor=north] at (3.0,-2.85)
+    {macierz jest wspólnym elementem: musi być redundantna,
+     a~ogradzanie musi odciąć utracony węzeł od macierzy};
+  \node[font=\small\bfseries] at (10.4,1.3) {b) \emph{shared-nothing}};
+  \node[w] (b1) at (8.3,0)  {\textbf{węzeł 1}};
+  \node[w] (b2) at (12.5,0) {\textbf{węzeł 2}};
+  \draw[kDirect] (b1) -- node[opis, above] {komunikacja} node[opis, below] {klastra} (b2);
+  \node[dysk, minimum width=2.0cm, minimum height=0.95cm] (k1) at (8.3,-2.2)
+    {dysk lokalny\\pełna kopia};
+  \node[dysk, minimum width=2.0cm, minimum height=0.95cm] (k2) at (12.5,-2.2)
+    {dysk lokalny\\pełna kopia};
+  \draw[kLan] (b1) -- (k1);
+  \draw[kLan] (b2) -- (k2);
+  \draw[<->, kDirect] (k1) -- node[opis, above] {replikacja} node[opis, below] {(np. DRBD)} (k2);
+  \node[uw, anchor=north] at (10.4,-2.85)
+    {dwie kopie danych bez wspólnego elementu; podział sieci
+     wymaga kworum i~ogradzania węzła};
+\end{tikzpicture}

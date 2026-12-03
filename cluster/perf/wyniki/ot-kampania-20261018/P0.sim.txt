@@ -1,0 +1,32 @@
+seria 20261018-140717: 1000 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 1, bufor 600; dziennik ~/ot-kampania/P0.log
+14:07:27 połączone 1000/1000, potwierdzone 10012, odrzucone 0, w buforach 0, w locie 0
+14:07:37 połączone 1000/1000, potwierdzone 20013, odrzucone 0, w buforach 0, w locie 0
+14:07:47 połączone 1000/1000, potwierdzone 30013, odrzucone 0, w buforach 0, w locie 0
+14:07:57 połączone 1000/1000, potwierdzone 40013, odrzucone 0, w buforach 0, w locie 0
+14:08:07 połączone 1000/1000, potwierdzone 50013, odrzucone 0, w buforach 0, w locie 0
+14:08:17 połączone 1000/1000, potwierdzone 60014, odrzucone 0, w buforach 0, w locie 0
+14:08:27 połączone 1000/1000, potwierdzone 70014, odrzucone 0, w buforach 0, w locie 0
+14:08:37 połączone 1000/1000, potwierdzone 80014, odrzucone 0, w buforach 0, w locie 0
+14:08:47 połączone 1000/1000, potwierdzone 90014, odrzucone 0, w buforach 0, w locie 0
+14:08:57 połączone 1000/1000, potwierdzone 100014, odrzucone 0, w buforach 0, w locie 0
+14:09:07 połączone 1000/1000, potwierdzone 110014, odrzucone 0, w buforach 0, w locie 1
+14:09:17 połączone 1000/1000, potwierdzone 120015, odrzucone 0, w buforach 0, w locie 0
+14:09:27 połączone 1000/1000, potwierdzone 130015, odrzucone 0, w buforach 0, w locie 0
+14:09:37 połączone 1000/1000, potwierdzone 140015, odrzucone 0, w buforach 0, w locie 0
+14:09:47 połączone 1000/1000, potwierdzone 150015, odrzucone 0, w buforach 1, w locie 0
+14:09:57 połączone 1000/1000, potwierdzone 160016, odrzucone 0, w buforach 0, w locie 0
+14:10:07 połączone 1000/1000, potwierdzone 170015, odrzucone 0, w buforach 0, w locie 2
+14:10:17 połączone 1000/1000, potwierdzone 180017, odrzucone 0, w buforach 0, w locie 0
+14:10:27 połączone 1000/1000, potwierdzone 190018, odrzucone 0, w buforach 0, w locie 0
+14:10:37 połączone 1000/1000, potwierdzone 200018, odrzucone 0, w buforach 0, w locie 0
+14:10:47 połączone 1000/1000, potwierdzone 210018, odrzucone 0, w buforach 1, w locie 1
+14:10:57 połączone 1000/1000, potwierdzone 220021, odrzucone 0, w buforach 0, w locie 1
+14:11:07 połączone 1000/1000, potwierdzone 230023, odrzucone 0, w buforach 1, w locie 0
+14:11:17 połączone 1000/1000, potwierdzone 240023, odrzucone 0, w buforach 0, w locie 1
+14:11:27 połączone 1000/1000, potwierdzone 250024, odrzucone 0, w buforach 0, w locie 1
+14:11:37 połączone 1000/1000, potwierdzone 260026, odrzucone 0, w buforach 1, w locie 0
+14:11:47 połączone 1000/1000, potwierdzone 270027, odrzucone 0, w buforach 0, w locie 0
+14:11:57 połączone 1000/1000, potwierdzone 280028, odrzucone 0, w buforach 0, w locie 1
+14:12:07 połączone 1000/1000, potwierdzone 290027, odrzucone 0, w buforach 1, w locie 0
+koniec serii 20261018-140717: potwierdzone 300012, odrzucone 0, połączeń 1000, zerwań 0
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/P0.log

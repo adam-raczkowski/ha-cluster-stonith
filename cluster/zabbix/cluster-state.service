@@ -1,0 +1,13 @@
+[Unit]
+Description=Migawka stanu klastra dla agenta Zabbix (/run/cluster-state/metrics)
+After=corosync.service pacemaker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/sbin/cluster-state-dump --loop 15
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

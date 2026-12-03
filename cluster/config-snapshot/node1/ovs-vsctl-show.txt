@@ -1,0 +1,11 @@
+83bcb233-fd32-41b4-840e-7c3d8ba5df54
+    Bridge br0
+        fail_mode: standalone
+        Port br0
+            Interface br0
+                type: internal
+        Port enp1s0.100
+            Interface enp1s0.100
+        Port eno1
+            Interface eno1
+    ovs_version: "3.7.1"

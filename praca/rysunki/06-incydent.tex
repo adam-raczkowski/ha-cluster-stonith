@@ -1,0 +1,30 @@
+\begin{tikzpicture}[x=0.165cm, y=1cm,
+  zd/.style={font=\scriptsize, align=left, text width=3.2cm, inner sep=1pt, bezdziel},
+  pin/.style={draw=black!45},
+  ]
+  \draw[pin] (3,0) -- (3,1.2);
+  \draw[pin] (44.5,0) -- (44.5,1.2);
+  \draw[pin] (75.9,0) -- (75.9,1.2);
+  \draw[pin] (32,0) -- (32,-0.6);
+  \draw[pin] (64.4,0) -- (64.4,-0.6);
+  \fill[cAlarm!20] (33.7,0.22) rectangle (64.4,0.52);
+  \node[font=\tiny, anchor=west] at (34.2,0.37) {sieć za przełącznikiem niedostępna: 30,7\,s};
+  \fill[cAlarm!40] (33.7,0.64) rectangle (75.9,0.94);
+  \node[font=\tiny, anchor=west] at (34.2,0.79) {usługa (adres VIP) niedostępna: 42,2\,s};
+  \draw[->, thick, black!70] (0,0) -- (83,0) node[right, font=\scriptsize] {czas};
+  \foreach \t in {3, 32, 44.5, 64.4, 75.9} {
+    \fill[black!75] (\t,0) circle (0.6mm);
+  }
+  \node[zd, anchor=south west] at (2,1.2)
+    {\textbf{11:08:33} restart node2; usługa na node1, kworum dzięki QDevice (2~z~3 głosów)};
+  \node[zd, anchor=south west] at (41,1.2)
+    {\textbf{11:09:14--15} node1 traci połączenie z~QNetd, ma 1~z~3 głosów:
+     \texttt{Stop ClusterVIP}};
+  \node[zd, anchor=south west] at (62,1.2)
+    {\textbf{11:09:45} kworum wraca: promocja DRBD, system plików, VIP};
+  \node[zd, anchor=north west] at (23,-0.6)
+    {\textbf{11:09:02--06} start node2: netplan włącza RSTP przed ustawieniem priorytetu,
+     node2 ogłasza się korzeniem};
+  \node[zd, anchor=north west] at (55,-0.6)
+    {\textbf{11:09:34} sieć wraca po 2~$\times$ \emph{forward delay} (2~$\times$ 15\,s)};
+\end{tikzpicture}

@@ -1,0 +1,40 @@
+22:10:44 połączone 100/100, potwierdzone 50003, odrzucone 0, w buforach 0, w locie 0
+22:10:54 połączone 100/100, potwierdzone 51003, odrzucone 0, w buforach 0, w locie 0
+22:11:04 połączone 100/100, potwierdzone 52003, odrzucone 0, w buforach 0, w locie 0
+22:11:14 połączone 100/100, potwierdzone 53003, odrzucone 0, w buforach 0, w locie 0
+22:11:24 połączone 100/100, potwierdzone 54003, odrzucone 0, w buforach 0, w locie 0
+22:11:34 połączone 100/100, potwierdzone 55003, odrzucone 0, w buforach 0, w locie 0
+22:11:44 połączone 100/100, potwierdzone 56003, odrzucone 0, w buforach 0, w locie 0
+22:11:54 połączone 100/100, potwierdzone 57003, odrzucone 0, w buforach 0, w locie 0
+22:12:04 połączone 100/100, potwierdzone 58003, odrzucone 0, w buforach 0, w locie 0
+22:12:14 połączone 100/100, potwierdzone 59003, odrzucone 0, w buforach 0, w locie 0
+22:12:24 połączone 100/100, potwierdzone 60003, odrzucone 0, w buforach 0, w locie 0
+22:12:34 połączone 100/100, potwierdzone 61003, odrzucone 0, w buforach 0, w locie 0
+22:12:44 połączone 100/100, potwierdzone 62003, odrzucone 0, w buforach 0, w locie 0
+22:12:54 połączone 100/100, potwierdzone 63003, odrzucone 0, w buforach 0, w locie 0
+22:13:04 połączone 100/100, potwierdzone 64003, odrzucone 0, w buforach 0, w locie 0
+22:13:14 połączone 100/100, potwierdzone 65003, odrzucone 0, w buforach 0, w locie 0
+22:13:24 połączone 100/100, potwierdzone 66003, odrzucone 0, w buforach 0, w locie 0
+22:13:34 połączone 100/100, potwierdzone 67003, odrzucone 0, w buforach 0, w locie 0
+22:13:44 połączone 100/100, potwierdzone 68003, odrzucone 0, w buforach 0, w locie 0
+22:13:54 połączone 100/100, potwierdzone 69003, odrzucone 0, w buforach 0, w locie 0
+22:14:04 połączone 100/100, potwierdzone 70003, odrzucone 0, w buforach 0, w locie 0
+22:14:14 połączone 100/100, potwierdzone 71003, odrzucone 0, w buforach 0, w locie 0
+22:14:24 połączone 100/100, potwierdzone 72003, odrzucone 0, w buforach 0, w locie 0
+22:14:34 połączone 100/100, potwierdzone 73003, odrzucone 0, w buforach 0, w locie 0
+22:14:44 połączone 100/100, potwierdzone 74003, odrzucone 0, w buforach 0, w locie 0
+22:14:54 połączone 100/100, potwierdzone 75003, odrzucone 0, w buforach 0, w locie 0
+22:15:04 połączone 100/100, potwierdzone 76003, odrzucone 0, w buforach 0, w locie 0
+22:15:14 połączone 0/100, potwierdzone 76291, odrzucone 0, w buforach 705, w locie 0; ostatni błąd: brak odpowiedzi brokera
+22:15:24 połączone 0/100, potwierdzone 76291, odrzucone 0, w buforach 1034, w locie 0; ostatni błąd: połączenie: timed out
+22:15:34 połączone 31/100, potwierdzone 76706, odrzucone 0, w buforach 924, w locie 32; ostatni błąd: połączenie: timed out
+22:15:44 połączone 100/100, potwierdzone 78663, odrzucone 0, w buforach 0, w locie 0
+22:15:54 połączone 100/100, potwierdzone 79663, odrzucone 0, w buforach 0, w locie 0
+22:16:04 połączone 100/100, potwierdzone 80663, odrzucone 0, w buforach 0, w locie 0
+22:16:14 połączone 100/100, potwierdzone 81662, odrzucone 0, w buforach 0, w locie 1
+22:16:24 połączone 100/100, potwierdzone 82663, odrzucone 0, w buforach 0, w locie 0
+22:16:34 połączone 100/100, potwierdzone 83663, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261019-220224: potwierdzone 84228, odrzucone 0, połączeń 200, zerwań 100
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/B2-2.log

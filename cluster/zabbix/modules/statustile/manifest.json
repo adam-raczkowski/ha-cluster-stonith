@@ -1,0 +1,27 @@
+{
+	"manifest_version": 2.0,
+	"id": "lab_status_tile",
+	"type": "widget",
+	"name": "Kafelek stanu",
+	"namespace": "StatusTile",
+	"version": "1.0",
+	"author": "Lab STONITH",
+	"description": "Stan pozycji jako kolorowy kafelek: wartość po mapowaniu (bez liczby w nawiasie), tło według progów lub wzorców tekstu, czcionka dopasowana do rozmiaru, oznaczenie nieaktualnych danych.",
+	"widget": {
+		"js_class": "CWidgetStatusTile",
+		"refresh_rate": 30,
+		"size": {
+			"width": 9,
+			"height": 2
+		}
+	},
+	"actions": {
+		"widget.lab_status_tile.view": {
+			"class": "WidgetView"
+		}
+	},
+	"assets": {
+		"js": ["class.widget.js"],
+		"css": ["widget.css"]
+	}
+}

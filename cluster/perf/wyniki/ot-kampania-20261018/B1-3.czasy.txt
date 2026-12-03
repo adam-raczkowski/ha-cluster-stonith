@@ -1,0 +1,7 @@
+2026-10-19 21:51:06 start B1-3: urządzeń 100, QoS 1, bufor 600
+2026-10-19 21:52:16 pełne tempo: 6000 100 0.110893
+2026-10-19 21:53:16 ZDARZENIE — wykonaj i utwórz ~/ot-kampania/B1-3.zdarzenie
+2026-10-19 21:53:17 zdarzenie zgłoszone
+2026-10-19 21:54:48 usługa i zaległości w normie: 5999 100 0.152533
+2026-10-19 21:54:49 symulator zatrzymany: koniec serii 20261019-215106: potwierdzone 20957, odrzucone 0, połączeń 200, zerwań 100
+2026-10-19 21:54:49 koniec B1-3

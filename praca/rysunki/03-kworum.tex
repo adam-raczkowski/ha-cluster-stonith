@@ -1,0 +1,31 @@
+\begin{tikzpicture}[
+    w/.style={wezel, font=\scriptsize, minimum width=2.3cm, minimum height=1.25cm},
+    krzyz/.style={fill=white, inner sep=0.5pt, text=cAlarm, font=\large\bfseries},
+    uw/.style={opis, text width=6.2cm, bezdziel},
+  ]
+  \node[font=\small\bfseries] at (3.0,1.25) {a) \texttt{two\_node: 1}};
+  \node[w] (a1) at (0.9,0) {\textbf{node1}\\1 głos\\kworum: \textbf{tak}};
+  \node[w] (a2) at (5.1,0) {\textbf{node2}\\1 głos\\kworum: \textbf{tak}};
+  \draw[kDirect] (a1) -- (a2);
+  \node[krzyz] at (3.0,0) {$\times$};
+  \node[opis, above] at (3.0,0.15) {łącza klastra};
+  \node[ston, font=\scriptsize, minimum width=2.4cm] (ae) at (3.0,-2.1) {urządzenie\\STONITH};
+  \draw[->, thick, cRelay] (a1.south) |- node[opis, pos=0.3, left] {ogrodź\\node2} (ae.west);
+  \draw[->, thick, cRelay] (a2.south) |- node[opis, pos=0.3, right] {ogrodź\\node1} (ae.east);
+  \node[uw, anchor=north] at (3.0,-2.75)
+    {obie strony mają kworum i~obie próbują ogrodzić partnera;
+     wynik zależy od tego, która zdąży pierwsza};
+  \node[font=\small\bfseries] at (10.5,1.25) {b) QDevice, algorytm \texttt{ffsplit}};
+  \node[w] (b1) at (8.4,0)  {\textbf{node1}\\1 + 1 głos\\kworum: \textbf{tak}};
+  \node[w] (b2) at (12.6,0) {\textbf{node2}\\1 głos\\kworum: \textbf{nie}};
+  \draw[kDirect] (b1) -- (b2);
+  \node[krzyz] at (10.5,0) {$\times$};
+  \node[opis, above] at (10.5,0.15) {łącza klastra};
+  \node[urz, font=\scriptsize, minimum width=2.4cm] (q) at (10.5,-2.1)
+    {QDevice (QNetd)\\1 głos};
+  \draw[very thick, cLan] (b1.south) |- node[opis, pos=0.3, left, text=cLan] {głos\\arbitra} (q.west);
+  \draw[thick, dashed, cGray] (b2.south) |- node[opis, pos=0.3, right] {bez\\głosu} (q.east);
+  \node[uw, anchor=north] at (10.5,-2.75)
+    {arbiter daje głos jednej stronie (heurystyki, liczba klientów,
+     \texttt{tie\_breaker}); ona ogradza partnera, druga zatrzymuje zasoby};
+\end{tikzpicture}

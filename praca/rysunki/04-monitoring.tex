@@ -1,0 +1,41 @@
+\begin{tikzpicture}[
+  el/.style={draw=black!70, thick, rounded corners=1.5pt, fill=white, align=center,
+             font=\scriptsize, inner sep=3pt, text width=2.75cm, bezdziel},
+  wynik/.style={el, fill=cDirect!10},
+  dane/.style={->, thick, black!70},
+  ]
+  \node[el] (z1) at (-5.8,2.3) {\texttt{cluster-state-dump}\\root, migawka co 15\,s};
+  \node[el] (z2) at (-5.8,1.0) {\kod{/run/cluster-state/metrics}\\klucz=wartość};
+  \node[el] (z3) at (-5.8,-0.3) {\texttt{zabbix-agent2}\\TCP 10050, bez sudo};
+  \begin{scope}[on background layer]
+    \node[draw=cLan, thick, rounded corners=4pt, fill=cBgNode, inner sep=6pt, fit=(z1)(z2)(z3)] (wezly) {};
+  \end{scope}
+  \node[font=\small\bfseries, anchor=south west] at (wezly.north west) {node1, node2};
+  \node[el] (ext) at (-5.8,-2.3) {VIP, ESP32, QDevice, router, S1};
+  \node[el] (probe) at (-5.8,-3.5) {\kod{failover_probe.py}\\(stacja administratora)};
+  \node[el] (s1) at (0,2.3) {szablon węzła: 49 pozycji, 22 wyzwalacze};
+  \node[el] (s2) at (0,1.0) {widok zbiorczy \texttt{klaster}: 17 pozycji obliczanych};
+  \node[el] (s3) at (0,-0.3) {wyzwalacze z~instrukcjami postępowania};
+  \node[el] (s4) at (0,-1.6) {usługi i~SLA (cel 99,9\,\%)};
+  \node[el] (s5) at (0,-2.9) {pozycje \emph{trapper}: przerwy w~łączności};
+  \begin{scope}[on background layer]
+    \node[draw=black!60, thick, rounded corners=4pt, fill=black!4, inner sep=6pt, fit=(s1)(s5)] (srv) {};
+  \end{scope}
+  \node[font=\small\bfseries, anchor=south west] at (srv.north west) {serwer Zabbix 7.4 (VM)};
+  \node[wynik] (o1) at (5.8,1.6) {pulpit, 7~stron, moduł „Kafelek stanu”};
+  \node[wynik] (o2) at (5.8,0.0) {mapa sieci z~łączami powiązanymi z~wyzwalaczami};
+  \node[wynik] (o3) at (5.8,-1.6) {e-mail z~sekcją „Co zrobić”};
+  \node[wynik] (o4) at (5.8,-3.0) {raporty i~eksport konfiguracji};
+  \draw[dane] (z1) -- (z2);
+  \draw[dane] (z2) -- (z3);
+  \draw[dane] (z3.east) -- node[opis, above, text width=2.4cm, bezdziel, pos=0.5] {sieć LAN,\\odpytywanie pasywne} (s1.west |- z3.east);
+  \draw[dane] (ext.east) -- node[opis, above, text width=2.4cm, pos=0.5] {ping, HTTP \texttt{/status}, TCP, ODBC} (s4.west |- ext.east);
+  \draw[dane] (probe.east) -- node[opis, above, text width=2.4cm, pos=0.5] {trapper, TCP 10051} (s5.west |- probe.east);
+  \draw[dane] (s1) -- (s2);
+  \draw[dane] (s2) -- (s3);
+  \draw[dane] (s3) -- (s4);
+  \draw[dane] (srv.east |- o1) -- (o1);
+  \draw[dane] (srv.east |- o2) -- (o2);
+  \draw[dane] (srv.east |- o3) -- (o3);
+  \draw[dane] (srv.east |- o4) -- (o4);
+\end{tikzpicture}

@@ -1,0 +1,206 @@
+## wersje
+7.0.0-34-generic
+Pacemaker 3.0.1
+Corosync Cluster Engine, version '3.1.9'
+0.12.1
+DRBDADM_VERSION=9.22.0
+ovs-vsctl (Open vSwitch) 3.7.1
+corosync-qdevice 3.0.4-1
+fence-agents-base 4.17.0-1ubuntu1
+resource-agents 
+resource-agents-base 1:4.17.0-1ubuntu2.1
+zabbix-agent2 1:7.4.15-1+ubuntu26.04
+## logind
+#HandlePowerKey=poweroff
+#HandlePowerKeyLongPress=ignore
+## properties
+cluster-infrastructure=corosync cluster-name=hacluster_cluster dc-version=3.0.1-3.0.1 have-watchdog=false last-lrm-refresh=1791026486 maintenance-mode=false stonith-action=off stonith-enabled=true
+## resource defaults
+
+## resources
+Resource: DRBD_FS (class=ocf provider=heartbeat type=Filesystem)
+Attributes: DRBD_FS-instance_attributes
+device=/dev/drbd0
+directory=/mnt/drbd
+fstype=ext4
+interval=20s
+interval=0s timeout=60s
+interval=0s timeout=60s
+Resource: ClusterVIP (class=ocf provider=heartbeat type=IPaddr2)
+Attributes: ClusterVIP-instance_attributes
+cidr_netmask=24
+ip=192.168.0.50
+interval=20s
+interval=0s timeout=20s
+interval=0s timeout=20s
+Meta Attributes: DRBD_r0-clone-meta_attributes
+clone-max=2
+clone-node-max=1
+notify=true
+promotable=true
+promoted-max=1
+promoted-node-max=1
+Resource: DRBD_r0 (class=ocf provider=linbit type=drbd)
+Attributes: DRBD_r0-instance_attributes
+drbd_resource=r0
+interval=0s timeout=90
+interval=29s role=Promoted
+interval=31s role=Unpromoted
+interval=0s timeout=90
+interval=0s timeout=90
+interval=0s timeout=30
+interval=0s timeout=240
+interval=0s timeout=100
+Resource: ping_lan (class=ocf provider=pacemaker type=ping)
+Attributes: ping_lan-instance_attributes
+attempts=2
+dampen=5s
+host_list="192.168.0.1 192.168.0.3"
+multiplier=1000
+timeout=2
+interval=10s timeout=60s
+interval=0s timeout=20s
+interval=0s timeout=60s
+interval=0s timeout=20s
+## stonith
+Resource: fence_node1 (class=stonith type=fence_esp32)
+Attributes: fence_node1-instance_attributes
+ip=192.168.0.20
+pcmk_host_map=node1:1
+pcmk_off_timeout=45s
+pcmk_reboot_action=off
+ping_target=192.168.0.10
+plug=1
+Operations:
+monitor: fence_node1-monitor-interval-60s
+interval=60s
+Resource: fence_node2 (class=stonith type=fence_esp32)
+Attributes: fence_node2-instance_attributes
+ip=192.168.0.20
+pcmk_host_map=node2:2
+pcmk_off_timeout=45s
+pcmk_reboot_action=off
+ping_target=192.168.0.11
+plug=2
+Operations:
+monitor: fence_node2-monitor-interval-60s
+interval=60s
+## constraints
+Location Constraints:
+resource 'fence_node1' avoids node 'node1' with score INFINITY (id: location-fence_node1-node1--INFINITY)
+resource 'fence_node2' avoids node 'node2' with score INFINITY (id: location-fence_node2-node2--INFINITY)
+resource 'DRBD_r0-clone' (id: location-DRBD_r0-clone)
+Rules:
+Rule: boolean-op=and role=Promoted score-attribute=pingd (id: location-DRBD_r0-clone-rule)
+Expression: defined pingd (id: location-DRBD_r0-clone-rule-expr)
+Colocation Constraints:
+Started resource 'DRBD_FS' with Promoted resource 'DRBD_r0-clone' (id: colocation-DRBD_FS-DRBD_r0-clone-INFINITY)
+score=INFINITY
+resource 'ClusterVIP' with resource 'DRBD_FS' (id: colocation-ClusterVIP-DRBD_FS-INFINITY)
+score=INFINITY
+Order Constraints:
+promote resource 'DRBD_r0-clone' then start resource 'DRBD_FS' (id: order-DRBD_r0-clone-DRBD_FS-mandatory)
+start resource 'DRBD_FS' then start resource 'ClusterVIP' (id: order-DRBD_FS-ClusterVIP-mandatory)
+## corosync
+totem {
+    version: 2
+    cluster_name: hacluster_cluster
+    transport: knet
+    crypto_cipher: aes256
+    crypto_hash: sha256
+    cluster_uuid: 185ee593dd9348b3bcf34058b6d6bbfa
+    interface {
+        knet_link_priority: 2
+        linknumber: 1
+    }
+}
+nodelist {
+    node {
+        ring0_addr: node1
+        name: node1
+        nodeid: 1
+        ring1_addr: 10.10.10.1
+    }
+    node {
+        ring0_addr: node2
+        name: node2
+        nodeid: 2
+        ring1_addr: 10.10.10.2
+    }
+}
+quorum {
+    provider: corosync_votequorum
+    device {
+        model: net
+        votes: 1
+        net {
+            algorithm: ffsplit
+            host: 192.168.0.12
+        }
+    }
+}
+logging {
+    to_logfile: yes
+    logfile: /var/log/corosync/corosync.log
+    to_syslog: yes
+    timestamp: on
+}
+## drbd r0
+resource r0 {
+    protocol C;
+    net {
+        after-sb-0pri discard-zero-changes;
+        after-sb-1pri disconnect;
+        after-sb-2pri disconnect;
+    }
+    disk {
+        on-io-error detach;
+        fencing resource-and-stonith;   
+    }
+    handlers {
+        fence-peer "/usr/lib/drbd/crm-fence-peer.sh --role=Promoted";
+        after-resync-target "/usr/lib/drbd/crm-unfence-peer.sh";
+    }
+    on node1 {
+        device    /dev/drbd0;
+        disk      /dev/vg_cluster/lv_drbd;
+        address   10.10.10.1:7788;
+        meta-disk internal;
+    }
+    on node2 {
+        device    /dev/drbd0;
+        disk      /dev/vg_cluster/lv_drbd;
+        address   10.10.10.2:7788;
+        meta-disk internal;
+    }
+}
+## diverts
+lokalne ominięcie /usr/lib/ocf/resource.d/heartbeat/IPaddr2 do /usr/lib/ocf/resource.d/heartbeat/IPaddr2.distrib
+lokalne ominięcie /usr/lib/drbd/crm-fence-peer.sh do /usr/lib/drbd/crm-fence-peer.sh.distrib
+## netplan
+00-direct.yaml
+00-installer-config.yaml
+01-br0.yaml
+99-iphone.yaml
+## ovs
+true
+{hwaddr="18:03:73:ba:16:17", rstp-priority="61440"}
+eno1 {}
+enp1s0.100 {rstp-port-admin-edge="false", rstp-port-auto-edge="false"}
+## ip
+enp1s0           UP             10.10.10.1/30 
+eno1             UP             
+ovs-system       DOWN           
+br0              UNKNOWN        192.168.0.10/24 fe80::60f7:3ff:fe10:714a/64 
+enp1s0.100@enp1s0 UP             
+## qdevice
+Model:			Net QNetd host:		192.168.0.12:5403 Algorithm:		Fifty-Fifty split Tie-breaker:		Node with lowest node ID State:			Connected
+## timers/services
+enabled enabled enabled enabled enabled disabled
+## fence agent
+-rwxr-xr-x Oct 2 23:28
+bd23ae8ca5f8e730
+-rw------- root
+## cluster-panel
+d024d723dd05792b
+0

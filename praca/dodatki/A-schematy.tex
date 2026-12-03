@@ -1,0 +1,39 @@
+\chapter{Schematy urządzenia STONITH}
+\label{app:schematy}
+
+Dodatek zawiera schemat ideowy urządzenia \ac{stonith} opisanego
+w~rozdziale~\ref{chap:stonith} (rysunek~\ref{fig:A-rys1}), połączenie zacisków przekaźników ze
+złączami przycisku zasilania węzłów (rysunek~\ref{fig:A-rys4}) oraz rozmieszczenie modułów
+i~przewodów na płytce uniwersalnej (rysunek~\ref{fig:A-rys2}). Rysunki uwzględniają erratę
+z~4.09.2026, która przenosi przewód z~wyprowadzenia VIN mikrokontrolera do szyny +5\,V poza lut
+wyprowadzenia 3V3. Arkusze źródłowe w~formacie A3, ich wcześniejsze rewizje i~erratę zawiera
+katalog \textit{docs/schematy-urzadzenia/} repozytorium projektu (dodatek~\ref{app:repozytorium}).
+
+\begin{figure}[H]
+  \centering
+  \input{rysunki/A-schemat}
+  \caption[Schemat ideowy urządzenia STONITH]{Schemat ideowy urządzenia STONITH. Napięcie
+    +5\,V pochodzi z~gniazda micro-USB płytki ESP32 i~zasila moduły U2 i~U3. Wyprowadzenia
+    niepodłączone i~zaciski NC przekaźników pominięto (opracowanie własne)}
+  \label{fig:A-rys1}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \input{rysunki/A-wezel}
+  \caption[Połączenie przekaźników ze złączami PWR\_SW węzłów]{Połączenie zacisków
+    przekaźników ze złączami PWR\_SW na płytach głównych węzłów, widok z~góry. Wtyczka panelu
+    przedniego jest odłączona, a~przewody żeńsko-męskie łączą pin~1 z~zaciskiem COM i~pin~2
+    z~zaciskiem NO (opracowanie własne)}
+  \label{fig:A-rys4}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \input{rysunki/A-plytka}
+  \caption[Rozmieszczenie modułów i~przewodów na płytce uniwersalnej]{Rozmieszczenie modułów
+    i~przewodów na płytce uniwersalnej 100\,$\times$\,100\,mm, widok od strony elementów.
+    Liczby na brzegach to numery kolumn i~wierszy otworów w~rastrze 2,54\,mm. Przewody biegną po
+    stronie lutowania, a~szyny +5\,V i~masy są z~drutu cynowanego (opracowanie własne)}
+  \label{fig:A-rys2}
+\end{figure}

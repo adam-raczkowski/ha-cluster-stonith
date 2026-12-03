@@ -1,0 +1,14 @@
+# /etc/radicale/config (oba węzły, jednakowy) — kalendarze i kontakty domowników (CalDAV/CardDAV)
+[server]
+hosts = 192.168.0.50:5232
+
+[auth]
+type = htpasswd
+htpasswd_filename = /mnt/drbd/radicale/users
+htpasswd_encryption = bcrypt
+
+[storage]
+filesystem_folder = /mnt/drbd/radicale/collections
+
+[logging]
+level = info

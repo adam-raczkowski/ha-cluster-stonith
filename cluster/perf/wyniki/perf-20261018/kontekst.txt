@@ -1,0 +1,14 @@
+data: 2026-10-18T13:36:52+02:00
+węzeł: node1
+jądro: 7.0.0-38-generic
+fio: fio-3.41
+SIZE=4G RUNTIME=60
+NAME MODEL              SIZE ROTA TRAN
+sda  KINGSTON SA400S3 223,6G    0 sata
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda2        59G  4,5G   52G   9% /
+/dev/drbd0      155G  607M  147G   1% /mnt/drbd
+version: 8.4.11 (api:1/proto:86-101)
+srcversion: 6F636EB0EFFE9AB768214D5 
+ 0: cs:Connected ro:Primary/Secondary ds:UpToDate/UpToDate C r-----
+    ns:12318856 nr:18628 dw:12308972 dr:89486 al:405 bm:0 lo:0 pe:0 ua:0 ap:0 ep:1 wo:f oos:0

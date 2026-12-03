@@ -1,0 +1,38 @@
+# token uwierzytelniający urządzenia — nigdy do repozytorium
+include/secrets.h
+
+# PlatformIO
+.pio/
+.vscode/
+
+# Python
+__pycache__/
+*.pyc
+
+# pakiet pacmana panelu (makepkg)
+panel/packaging/src/
+panel/packaging/pkg/
+panel/packaging/*.pkg.tar.*
+
+# pamięci podręczne narzędzi
+.ruff_cache/
+.pytest_cache/
+
+
+# koła Pythona pobrane do jednorazowej analizy (cppcheck) — nie wersjonujemy binariów
+cluster/security/*.whl
+
+# archiwa, binaria i logi (z pierwotnego .gitignore na GitHubie; jego wpisy src/ i pkg/
+# pominięte, bo ukrywałyby firmware w src/ — pakiet panelu jest ignorowany wyżej)
+*.tar
+*.tar.*
+*.jar
+*.exe
+*.msi
+*.deb
+*.zip
+*.tgz
+*.log
+*.log.*
+*.sig
+

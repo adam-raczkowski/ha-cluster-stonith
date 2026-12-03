@@ -1,0 +1,786 @@
+\chapter{Testy poprawności i~wydajności}
+\label{chap:testy}\label{chap:testy-awarii}\label{chap:testy-wydajnosci}
+
+\section{Metodyka testów}\label{sec:07-metodyka}
+
+\subsection{Kryteria poprawności i~mierzone wielkości}\label{sec:07-wielkosci}
+
+Każdy scenariusz awarii opisano, zanim go wykonano, w~planie testów
+(\kod{docs/plan-testow-przelaczania.md}, dodatek~\ref{app:repozytorium}), który podaje cel, kroki,
+sposób pomiaru i~oczekiwany wynik, wyprowadzony z~konfiguracji klastra i~z~reakcji na awarie
+zaprojektowanej w~rozdziale~\ref{chap:projekt}. Werdykt brzmi: zgodny albo niezgodny
+z~oczekiwaniem. Każdą niezgodność wyjaśniano przed kolejnym testem. Takie podejście zaleca van
+Vugt, według którego konfigurację klastra wysokiej dostępności można uznać za sprawdzoną dopiero
+po wywołaniu awarii, na które ma ona reagować~\cite{vanvugt2014}.
+
+Reakcję klastra uznano za poprawną, gdy spełnia jednocześnie trzy warunki: usługa działa najwyżej
+na jednym węźle, węzeł przejmujący nie startuje na nieaktualnej kopii danych, a~żaden zapis
+potwierdzony klientowi nie ginie. Warunki te mają pierwszeństwo przed czasem przerwy
+(rozdział~\ref{chap:wymagania}). Scenariusze obejmują awarie przez zatrzymanie (węzła, arbitra
+kworum, urządzenia \ac{stonith}, aplikacji) i~utratę komunikacji (wyjęcie kabli, wyłączenie
+przełącznika), czyli klasy awarii rozpatrywane w~systemach rozproszonych~\cite{tanenbaum2006}.
+Awarii bizantyjskich, w~których węzeł działa dalej, ale błędnie, nie testowano.
+
+Podstawową miarą jest przerwa usługi, czyli czas między ostatnią udaną odpowiedzią przed
+zdarzeniem a~pierwszą udaną odpowiedzią po nim, widziany przez klienta w~sieci \ac{lan}. Jest to
+zrealizowany czas odtworzenia (\ac{rto}) pojedynczego zdarzenia. Mierzono go pingiem adresu
+\ac{vip} oraz nawiązaniem połączenia \ac{tcp} z~portami usługi 1883 (\ac{mqtt}) i~5432
+(PostgreSQL). Od wdrożenia poprawki „\ac{vip} po grupie \ac{ot}” 18.10.2026
+(rozdział~\ref{chap:implementacja}) adres \ac{vip} startuje po całej grupie usługi \ac{ot}
+i~od tej chwili także ping adresu mierzy gotowość usługi. Przy usłudze \ac{ot} mierzono ponadto
+przerwę zapisu, czyli najdłuższą przerwę w~zapisie do bazy historiana.
+
+Utratę danych rozpatrywano na dwóch poziomach. \ac{rpo} bloków to liczba zapisów potwierdzonych
+przez \kod{fsync} na urządzeniu \ac{drbd}, których brakuje po przełączeniu, i~przy replikacji
+synchronicznej w~protokole~C powinno ono wynosić zero~\cite{drbd-guide}. \ac{rpo} aplikacji liczy
+z~kolei pomiary potwierdzone urządzeniom przez broker \ac{mqtt}, których nie ma w~bazie. Obie
+wielkości mogą się różnić. Przy \ac{qos}~1 broker potwierdza wiadomość (PUBACK) zaraz po jej
+odebraniu~\cite{mqtt311-spec}, więc pomiar potwierdzony urządzeniu, który istnieje tylko
+w~pamięci brokera i~kolektora, znajduje się w~oknie ryzyka (rysunek~\ref{fig:08-okno-ryzyka}).
+Okno obejmuje partię kolektora (do 100\,ms), kolejkę brokera dla kolektora oraz, gdy kolektor był
+odłączony, wiadomości odebrane od ostatniego zapisu stanu brokera na dysk. Przełączenie
+kontrolowane je zamyka, ponieważ broker zapisuje stan przy zatrzymaniu~\cite{mosquitto-conf},
+a~kolektor kończy partię.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/08-okno-ryzyka}
+\caption{Droga jednego pomiaru z~QoS~1 przez usługę OT i~okno ryzyka między potwierdzeniem
+pomiaru urządzeniu a~jego zatwierdzeniem w~bazie (opracowanie własne)}
+\label{fig:08-okno-ryzyka}
+\end{figure}
+
+Straty zależą też od ustawień urządzeń. Przy \ac{qos}~0 urządzenie wysyła pomiary bez potwierdzeń
+i~wszystko, co wyśle do węzła, który już nie działa, przepada, dopóki nie wykryje zerwania
+połączenia. Symulator wysyła komunikat PINGREQ co 5\,s i~uznaje połączenie za zerwane po 5\,s bez
+odpowiedzi~\cite{mqtt311-spec}, więc wykrycie trwa do ok.~10\,s. Przy \ac{qos}~1 bez bufora
+urządzenie odrzuca pomiary z~czasu przerwy. Z~buforem przechowuje je i~dosyła po wznowieniu
+połączenia. Dlatego oprócz strat liczono pomiary odrzucone przez urządzenia, powtórzenia,
+opóźnienie zapisu (różnicę między czasem zapisu w~bazie a~czasem pomiaru w~urządzeniu) i~czas
+opróżniania zaległości, a~także odnotowywano czas ogrodzenia, stan \ac{drbd} po powrocie węzła
+(resynchronizacja albo rozbieżność kopii, ang.~\emph{split-brain}), czas resynchronizacji
+i~alarmy Zabbixa.
+
+Obciążenie węzłów rejestrowano programem \kod{vmstat} co 1\,s~\cite{nemeth2017}. Obciążenie
+procesora liczono jako dopełnienie czasu bezczynności, łącznie z~oczekiwaniem na operacje
+wejścia-wyjścia (ang.~\emph{iowait}). Ruch replikacji odczytywano z~liczników \ac{drbd}. Zabbix
+przechowuje średnie z~okien 30--60\,s~\cite{zabbix-manual} i~służył jako tło, a~krótkie zjawiska
+mierzono narzędziami o~rozdzielczości 1\,s lub lepszej.
+
+\subsection{Sondy i~źródła danych}\label{sec:07-sondy}
+
+Sondy dostępności i~sonda usługi \ac{ot} działają na stacji administratora, poza klastrem
+(rysunek~\ref{fig:07-pomiar}), dzięki czemu mierzą usługę tą samą drogą co klienci i~nie zależą
+od stanu węzła, który ulega awarii. Podstawowa sonda, \kod{failover_probe.py}, co 0,2\,s sprawdza
+pingiem adres \ac{vip} i~węzły, a~z~opcją \kod{--tcp} także porty usługi. Zgłasza przerwy
+dłuższe niż 0,5\,s, z~dokładnością $\pm$0,2\,s.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/07-pomiar}
+\caption{Rozmieszczenie sond i~źródeł danych w~testach. Sondy na stacji mierzą usługę od strony
+klienta, a~dzienniki węzłów i~Zabbix służą do odtworzenia przebiegu (opracowanie własne)}
+\label{fig:07-pomiar}
+\end{figure}
+
+Sondy zapisów działają według jednej zasady. Każdy zapis niesie numer kolejny, a~jego
+potwierdzenie trafia do dziennika na innym nośniku niż dane. Po teście porównanie dziennika
+z~danymi daje bilans co do pojedynczego zapisu: brak potwierdzonego numeru oznacza utratę,
+a~numer zapisany dwukrotnie oznacza powtórzenie. Sonda ma trzy warianty, dla plików
+(\kod{write_probe.py}), transakcji bazy danych (\kod{db_probe.py}) i~strumienia pomiarów \ac{mqtt}
+(symulator \kod{ot_sim.py} z~sondą \kod{ot_probe.py}). Przy usłudze \ac{ot} sondę transakcji
+zastępuje \kod{ot_probe.py}. Sondę plikową uruchomiono w~teście T8 na węźle aktywnym, z~dziennikiem
+na jego dysku systemowym. Zegary stacji i~węzłów synchronizował protokół \ac{ntp}. Przed kampanią
+odchyłka zegara stacji wynosiła 1,7\,ms, a~węzłów 0,06\,ms i~0,3\,ms, ponad 30 razy mniej niż
+mierzone opóźnienia zapisu (60--200\,ms).
+
+Przebieg zdarzeń odtwarzano z~dzienników systemowych obu węzłów~\cite{nemeth2017}, z~których
+skrypt \kod{timeline.sh} wybiera wpisy o~ogradzaniu, zasobach, Corosync, \ac{drbd} i~łączach.
+Składowe ogrodzenia wyznaczono z~dziennika agenta \kod{fence_esp32}, który zapisuje czas
+w~milisekundach, a~historię ogradzania czytano poleceniem
+\kod{stonith_admin --history --verbose}.
+
+\subsection{Warunki i~przebieg testów}\label{sec:07-warunki}
+
+Każdy test zaczynał się od klastra w~pełni sprawnego, sprawdzonego skryptem
+\kod{rolling-restart.sh --check} (kworum, oba węzły w~klastrze, kopie \ac{drbd}
+\texttt{UpToDate}, włączony \ac{stonith}, połączenie z~arbitrem). Zdarzenie wywoływał administrator
+przy węzłach (kable, przewód zasilający, przełącznik, kabel arbitra) albo poleceniem
+(\kod{echo c > /proc/sysrq-trigger}, \kod{kill -9}, \kod{systemctl mask --runtime}). Kolejny test
+zaczynano po powrocie klastra do pełnej sprawności, łącznie z~zakończoną resynchronizacją
+\ac{drbd}.
+
+Testy wykonano w~trzech terminach. Scenariusze T1--T8 przeprowadzono 4.10.2026, gdy usługę
+tworzyły tylko system plików na \ac{drbd} i~adres \ac{vip}, a~konfiguracja różniła się od końcowej
+brakiem usługi \ac{ot} i~poprawkami wprowadzanymi w~trakcie dnia testów
+(tabela~\ref{tab:07-usterki}). Kampania z~usługą \ac{ot} miała dwie sesje: w~sesji~A, bez wyłączania węzłów, sprawdzono awarię aplikacji (T9) i~przełączenie kontrolowane
+(T1, \kod{pcs node standby}), a~w~sesji~B, z~administratorem przy
+węzłach, awarię jądra (T4) i~izolację węzła (T8). Ostatni był test T10, 20.10.2026.
+
+Konfiguracja bazowa kampanii to 100 urządzeń wysyłających pomiar co 1\,s, \ac{qos}~1, bufor
+600 pomiarów (10\,min) w~urządzeniu, sesja trwała kolektora i~zapis stanu brokera co 1800\,s.
+Pełne skrzyżowanie wariantów tych czynników i~scenariuszy dałoby 192 przebiegi. To za dużo,
+zwłaszcza że połowa z~nich (T4 i~T8) wymaga obecności administratora przy węzłach, dlatego plan
+zmienia jeden czynnik naraz względem konfiguracji bazowej i~trzykrotnie powtarza tylko
+scenariusze główne T1, T4 i~T8.
+Wykonano 21 przebiegów ze zdarzeniem, 9 w~sesji~A i~12 w~sesji~B (tabela~\ref{tab:07-przebiegi}).
+Sesję~A wstrzymano po przebiegu A3-1, który spełnił kryterium przerwania z~planu (straty przy
+\ac{qos}~1 z~buforem w~T1), i~dokończono po wdrożeniu poprawki „\ac{vip} po grupie \ac{ot}”.
+
+Przebiegiem sterował skrypt \kod{ot_przebieg.sh}. Po 70\,s rozgrzewki i~minucie pracy ustalonej
+zgłaszał gotowość do zdarzenia, a~po powrocie usługi i~opróżnieniu zaległości uruchamiał bilans
+\kod{ot_probe.py}. W~scenariuszu T8 za chwilę zdarzenia przyjmowano początek braku odpowiedzi
+węzła na ping trwającego co najmniej 3\,s, aby pominąć ok.~1,3\,s zaniku po wyjęciu kabla
+\kod{eno1} (przebudowa drzewa \ac{rstp}). Surowe dzienniki sond opisuje
+dodatek~\ref{app:repozytorium}.
+
+\section{Testy poprawności i~odporności na awarie}\label{sec:07-wyniki}
+
+Plan obejmuje dziesięć scenariuszy, z~których T9 i~T10 mają po dwa warianty
+(tabela~\ref{tab:07-wyniki}). Kolumna „Przerwa” podaje przerwę adresu \ac{vip}, a~w~testach
+z~usługą \ac{ot} (T1 po poprawce, T9, T10a) przerwę portów usługi.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}P{0.8cm} P{2.5cm} P{3.5cm} P{4.6cm} P{1.5cm} P{1.5cm}@{}}
+\caption{Scenariusze testów awarii: wynik oczekiwany i~uzyskany (opracowanie własne)}\label{tab:07-wyniki}\\
+\toprule
+\textbf{Test} & \textbf{Scenariusz} & \textbf{Oczekiwany wynik} & \textbf{Wynik uzyskany} & \textbf{Przerwa} & \textbf{Zgod\-ność}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Test} & \textbf{Scenariusz} & \textbf{Oczekiwany wynik} & \textbf{Wynik uzyskany} & \textbf{Przerwa} & \textbf{Zgod\-ność}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+T1 & kontrolowane przełączenie, \kod{rolling-restart.sh} (4.10) i~\kod{pcs node standby} z~usługą OT (18.10)
+  & przeniesienie bez ogradzania, w~kolejności zatrzymania i~startu; RPO~0
+  & 4.10 przerwa VIP 1,23\,s i~2,07\,s, przy restarcie node2 42,2\,s (RSTP); z~usługą OT przed poprawką 369 utraconych pomiarów, po poprawce 7,0--7,2\,s i~RPO aplikacji~0
+  & 1,2--7,2\,s & tak, po poprawkach\\
+\liniaWiersza
+T2 & wyjęcie kabla 2,5\,GbE (4.10)
+  & Corosync przez LAN, blokada promocji partnera w~DRBD, usługa działa; po wpięciu resynchronizacja; bez ogradzania
+  & Corosync na LAN po 0,67\,s; DRBD wykrył zerwanie po 8,2\,s; po wpięciu synchronizacja w~0,94\,s
+  & 0\,s & tak\\
+\liniaWiersza
+T3 & wyjęcie \kod{eno1} z~węzła aktywnego (4.10)
+  & ruch przez sąsiada (RSTP, VLAN~100), klaster bez reakcji, przerwa VIP poniżej 1,5\,s
+  & przerwa VIP 0,62\,s; łącze~0 Corosync rozłączone na 1,6\,s bez skutków; powrót ról RSTP w~$\le$\,0,26\,s
+  & 0,62\,s & tak\\
+\liniaWiersza
+T4 & awaria jądra węzła aktywnego (4.10)
+  & ogrodzenie ok.~11\,s i~przejęcie usługi; przerwa VIP ok.~20\,s; RPO~0
+  & ogrodzenie 14,3\,s (dwa adresy pingowane po kolei), przerwa VIP 24,4\,s, resynchronizacja 3,4\,s; w~kampanii z~usługą OT przerwa usługi 24--29\,s
+  & 24,4\,s & częściowo; agent poprawiony\\
+\liniaWiersza
+T5 & odłączenie QDevice (4.10)
+  & kworum zostaje (2 z~3 głosów), usługa bez zmian, alarmy
+  & kworum stale z~2 głosami; alarmy po ok.~minucie; po wpięciu 3~głosy, alarmy zamknięte
+  & 0\,s & tak\\
+\liniaWiersza
+T6 & awaria węzła aktywnego przy wyłączonym urządzeniu STONITH (4.10)
+  & ogrodzenie się nie udaje, usługa nie startuje; po powrocie urządzenia ogrodzenie i~przejęcie
+  & 10 nieudanych prób, DRBD na node2 pozostał \texttt{Secondary}; ogrodzenie po wygaśnięciu błędu zasobu ogradzającego
+  & 251,2\,s & tak\\
+\liniaWiersza
+T7 & wyłączenie przełącznika S1 (4.10, trzy przebiegi)
+  & kworum przez kabel, replikacja działa, usługa się nie przenosi, brak ogradzania
+  & kworum i~DRBD bez przerwy, brak ogradzania; w~1.~przebiegu zbędne przeniesienie usługi, poprawione
+  & czas awarii S1 (166,9--306,8\,s) & tak, po poprawkach\\
+\liniaWiersza
+T8 & izolacja węzła aktywnego, najpierw \kod{eno1}, potem kabel 2,5\,GbE (4.10)
+  & odcięty węzeł traci kworum i~wstrzymuje zapisy; drugi ogradza go i~przejmuje usługę; RPO~0, bez \emph{split-brain}
+  & ogrodzenie 11,2\,s, przerwa VIP 22,9\,s; 731 z~731 potwierdzonych zapisów w~danych nowego węzła; resynchronizacja 32\,MB w~9\,s
+  & 22,9\,s & tak\\
+\liniaWiersza
+T9a & \kod{kill -9} brokera MQTT (18.10)
+  & restart w~miejscu, DRBD bez zmian, bez ogradzania; VIP bez zmian w~kolejności sprzed poprawki
+  & port MQTT niedostępny 12,0\,s, VIP (jeszcze przed poprawką) i~baza bez przerwy, RPO~0, 3 powtórzenia
+  & 12,0\,s (MQTT) & tak\\
+\liniaWiersza
+T9b & nieudany start brokera na węźle aktywnym (18.10)
+  & cały stos na drugim węźle bez ogradzania, RPO~0
+  & port MQTT 18,0\,s, VIP 0,8\,s, PostgreSQL 1,6\,s, RPO~0, 11 powtórzeń
+  & 18,0\,s (MQTT) & tak\\
+\liniaWiersza
+T10a & wyjęcie przewodu zasilającego węzła aktywnego (20.10)
+  & jak T4; przerwa usługi 24--29\,s, RPO aplikacji do jednej partii kolektora, RPO bloków~0
+  & ogrodzenie 19,8\,s po zdarzeniu, przerwa usługi 25,3\,s, RPO aplikacji~2, RPO bloków~0; węzeł włączył się sam po powrocie zasilania
+  & 25,3\,s & tak\\
+\liniaWiersza
+T10b & impuls \kod{off} na węźle wyłączonym programowo, pod napięciem (20.10)
+  & wciśnięcie włącza komputer, 8\,s przytrzymania go wyłącza; agent zgłasza sukces zgodny z~prawdą
+  & węzeł włączył się i~po 8\,s twardo wyłączył, pozostał wyłączony przez 3\,min~53\,s obserwacji (skróconej z~planowanych 5\,min); orzeczenie agenta prawdziwe
+  & -- & tak\\
+\end{longtable}
+}
+
+W~żadnym teście nie doszło do rozbieżności danych: nie wystąpił \emph{split-brain}, a~\ac{rpo}
+bloków wynosiło zero wszędzie, gdzie je mierzono. Usługa nie wystartowała na drugim węźle, dopóki
+pierwszy nie potwierdził zatrzymania swoich zasobów (T1, T9b) albo nie został ogrodzony (T4, T6,
+T8, T10a). Ogradzania nie wywołała natomiast żadna z~awarii, które go nie wymagały, czyli awaria
+łącza replikacji (T2), łącza węzła z~przełącznikiem (T3), arbitra (T5) i~przełącznika (T7).
+
+\subsection{Składowe czasu przełączenia}\label{sec:07-czas}
+
+Przerwę usługi przy awarii węzła aktywnego rozkłada na etapy rysunek~\ref{fig:07-etapy}. W~teście T4, czyli przy awarii jądra node2, Corosync na node1 stracił oba łącza po 1,1\,s, a~nowy skład
+klastra ustalił po 6,4\,s, co odpowiada w~przybliżeniu sumie domyślnych wartości parametrów
+\kod{token} (3000\,ms) i~\kod{consensus} (3600\,ms). Kworum z~głosem QDevice node1 miał po 8,1\,s,
+a~zlecenie ogrodzenia wydał po 9,4\,s (w~T8 po 9,2\,s i~10,4\,s). Potem zaczyna się najdłuższy
+etap, czyli samo ogrodzenie, złożone z~impulsu 8\,s i~weryfikacji pingiem. W~T4 agent sprawdzał
+dwa adresy węzła po kolei, po ok.~3\,s każdy, więc ogrodzenie trwało 14,3\,s zamiast oczekiwanych
+ok.~11\,s, a~przerwa \ac{vip} wyniosła 24,4\,s. Po teście agent pinguje wszystkie adresy
+jednocześnie. W~T8 ogrodzenie trwało już 11,2\,s, prawie połowę przerwy 22,9\,s. Długość impulsu, równą dwukrotności progu ok.~4\,s,
+po którym płyta główna wymusza wyłączenie, uzasadnia rozdział~\ref{chap:stonith}.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/07-etapy}
+\caption{Składowe przerwy usługi przy awarii węzła aktywnego (T4, T8, T10a) na tle przełączenia
+kontrolowanego z~usługą OT (T1). Czasy w~sekundach od zdarzenia. Etapy T4 i~T8 według dzienników
+węzła ocalałego (usługa bez grupy OT, koniec przerwy według sondy), T10a według dziennika agenta
+i~sondy portów (opracowanie własne)}
+\label{fig:07-etapy}
+\end{figure}
+
+Start zasobów trwał 0,6--1\,s bez usługi \ac{ot}, z~nią ok.~4--5\,s w~kampanii i~5,5\,s w~T10a.
+Dochodzą wtedy odtworzenie bazy, start brokera i~kolektora oraz, na końcu, adresu \ac{vip}.
+W~przebiegu B8 baza była gotowa po odtworzeniu dziennika w~0,69\,s, kolektor
+zasubskrybował temat 3\,s później, a~adres \ac{vip} wstał po kolejnych 0,3\,s.
+
+Przełączenie kontrolowane trwa ok.~7\,s, ponieważ obejmuje tylko zatrzymanie i~start zasobów
+w~ustalonej kolejności. Różnica 17--22\,s wobec awarii węzła to niemal w~całości wykrycie awarii
+i~ogrodzenie, a~każde ich skrócenie osłabia pewność, że drugi węzeł nie działa. Krótsze
+wykrywanie zwiększa ryzyko fałszywych wykryć (w~8\,h testu stabilności przy obecnych wartościach
+nie wystąpiło żadne), krótszy impuls może nie wystarczyć do wymuszenia wyłączenia przez płytę
+główną, a~krótsza weryfikacja pingiem łatwiej da fałszywy sukces.
+
+\subsection{T6: awaria węzła przy niedziałającym urządzeniu STONITH}\label{sec:07-t6}
+
+Test T6 sprawdza, czy klaster wstrzymuje przejęcie, gdy ogrodzenia nie da się potwierdzić. Urządzenie \ac{stonith} pozbawiono zasilania ok.~14:22:50,
+a~ok.~14:24:00 wywołano awarię jądra aktywnego node1 (rysunek~\ref{fig:07-t6}). Próby ogrodzenia
+powtarzały się co ok.~4\,s i~kończyły błędem \emph{No route to host}. Pacemaker działa
+w~przejściach (ang.~\emph{transition}), z~których każde wylicza i~wykonuje plan akcji dla
+bieżącego stanu klastra, więc po dziesięciu nieudanych próbach (14:25:25), czyli po domyślnym
+limicie prób ogrodzenia jednego celu~\cite{pacemaker-explained}, przerwał bieżące przejście, ale
+każde nowe przejście znów zlecało ogrodzenie. Usługa nie wystartowała na node2, a~\ac{drbd}
+pozostał w~roli \texttt{Secondary}.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/07-t6}
+\caption{Przebieg testu T6 (4.10.2026), czas od początku przerwy VIP (14:24:02). Ogrodzenie
+i~przejęcie usługi nastąpiły dopiero przy pierwszym przejściu klastra po powrocie urządzenia
+STONITH (opracowanie własne)}
+\label{fig:07-t6}
+\end{figure}
+
+Urządzenie wróciło do pracy o~14:26:19, ale Pacemaker go nie obserwuje i~przelicza plan dopiero
+po zmianie stanu klastra albo po upływie licznika czasu. Nowe przejście wywołało dopiero
+wygaśnięcie błędu zasobu \kod{fence_node1} o~14:28:01 (\kod{failure-timeout=2min}, wprowadzony po
+teście T7). Ogrodzenie zakończyło się o~14:28:12,6, a~adres \ac{vip} wstał na node2 o~14:28:13,2.
+
+Przerwa wyniosła 251,2\,s wobec 22,9\,s w~T8. Złożyły się na nią czas bez urządzenia (ok.~137\,s,
+wynikający z~procedury testu), oczekiwanie na kolejne przejście klastra (ok.~102\,s) oraz
+ogrodzenie z~przejęciem usługi (ok.~12\,s). Bez \kod{failure-timeout} klaster czekałby na okresowe
+przeliczenie planu (\kod{cluster-recheck-interval}, 15\,min)~\cite{pacemaker-explained}.
+
+\subsection{Wyniki odbiegające od oczekiwań}\label{sec:07-odstepstwa}
+
+Przełączenie kontrolowane z~usługą \ac{ot} w~przebiegu A3-1 straciło 369 pomiarów
+potwierdzonych urządzeniom, choć oczekiwano zerowego \ac{rpo} aplikacji. Porównanie dziennika
+symulatora z~bazą i~dziennikami węzłów wykazało trzy grupy strat. Najwięcej, 311 pomiarów,
+potwierdził nowy broker w~ciągu 0,54\,s między swoim startem a~wznowieniem sesji kolektora. Stary
+broker potwierdził po zatrzymaniu kolektora 108 pomiarów, z~których zginęło 49, a~kolejne 9
+zginęło tuż po wznowieniu sesji. W~ówczesnej kolejności zasobów adres \ac{vip} startował przed
+grupą \ac{ot}, więc urządzenia łączyły się z~brokerem, zanim kolektor był gotowy, a~broker
+przywracał wprawdzie sesję kolektora z~pliku trwałości, ale wiadomości potwierdzonych przed
+ponownym połączeniem kolektora do niej nie dostarczał (jego dziennik nie pokazuje dlaczego).
+Poprawka „\ac{vip} po grupie \ac{ot}” usuwa okno, w~którym urządzenia mają dostęp do brokera bez
+kolektora, gdyż adres startuje na końcu, po potwierdzeniu subskrypcji przez kolektor. Wniosek jest
+szerszy niż sama poprawka. Zerowe \ac{rpo} bloków nie wystarcza do zerowego \ac{rpo} aplikacji,
+o~którym decyduje też kolejność uruchamiania elementów usługi. Przebiegi T9 (A1, A2) wykonano
+jeszcze przed poprawką. Według symulacji na kopii \ac{cib} po poprawce
+restart brokera po \kod{kill -9} zatrzymuje na swój czas także adres \ac{vip}, a~nieudany start
+daje ten sam skutek co w~A2.
+
+Pierwszy przebieg T7 (wyłączenie przełącznika S1) ujawnił dwie usterki. Monitory zasobu
+\kod{ping_lan} działają na węzłach co 10\,s, ale nie w~tej samej chwili. Węzeł node2 zgłosił
+spadek atrybutu \kod{pingd} 7\,s przed node1 i~przy opóźnieniu zapisu atrybutu \kod{dampen=5s}
+node1 wyglądał przez chwilę na węzeł z~lepszą łącznością. Usługa przeniosła się na niego i~po
+6\,s wróciła, choć z~\ac{lan} i~tak była nieosiągalna. Zasoby ogradzające straciły urządzenie
+\ac{stonith}, które jest za przełącznikiem, i~Pacemaker zablokował je na stałe. Do ręcznego
+wyczyszczenia błędu awaria węzła nie zakończyłaby się przejęciem usługi. Poprawki to
+\kod{dampen=30s} i~\kod{failure-timeout=2min} na zasobach ogradzających~\cite{pacemaker-explained}.
+Drugi przebieg nie sprawdził jeszcze nowego \kod{dampen}, ponieważ przeładowanie zasobu zsynchronizowało
+monitory obu węzłów (odstęp 11\,ms). Sprawdził go trzeci przebieg, z~odstępem 5,0\,s, w~którym
+usługa została na miejscu. Kosztem poprawki jest wolniejsza reakcja, gdy łączność z~\ac{lan} traci
+tylko jeden węzeł. Usługa przenosi się wtedy po ok.~30--40\,s. Obu usterek nie ujawniłby pomiar
+przerwy \ac{vip}. Wykazało je porównanie dzienników z~oczekiwaniem zapisanym w~planie.
+
+Podczas aktualizacji węzłów 4.10.2026 (T1) usługa przestała działać na 42,2\,s przy starcie node2,
+choć node1 był sprawny. Przyczyną była kolejność, w~jakiej netplan ustawia \ac{rstp} i~priorytet
+mostu (punkt~\ref{sec:06-rstp}). Klaster zareagował zgodnie z~projektem, zatrzymując usługę po
+utracie kworum, a~po przeniesieniu priorytetu do bazy \ac{ovs} restart node1 przebiegł bez
+przerwy adresu \ac{vip}.
+
+W~T10a ogrodzony node1 uruchomił się sam po ponownym wpięciu przewodu zasilającego, choć plan
+zakładał, że pozostanie wyłączony. Przyczyną jest ustawienie BIOS przywracania pracy po zaniku
+zasilania. Klaster przyjął węzeł jak przy zwykłym powrocie, a~usługa została na node2
+(\kod{resource-stickiness=100}), ale test pokazał, że weryfikacja pingiem nie odróżnia węzła
+wyłączonego impulsem od węzła bez zasilania. Inny przypadek sprawdził T10b, w~którym węzeł był
+wyłączony programowo (stan S5) pod napięciem: wciśnięcie przycisku włączyło komputer, a~8\,s
+przytrzymania twardo go wyłączyło i~fałszywy sukces nie wystąpił. Obserwacja trwała jednak 3\,min~53\,s zamiast planowanych 5\,min, więc samoczynny start
+po dłuższym czasie, na przykład przez Wake-on-LAN, pozostaje możliwy.
+
+\subsection{Kiedy klaster ogradza węzeł}\label{sec:07-decyzje}
+
+Klaster ogrodził węzeł tylko w~testach T4, T8 i~T10a oraz w~ich powtórzeniach w~kampanii,
+a~w~T6 ponawiał ogradzanie aż do skutku. Regułę decyzji wynikającą z~konfiguracji, z~przypisaniem
+testów, przedstawia rysunek~\ref{fig:07-decyzje}. Partycja bez kworum nie ogradza, tylko
+zatrzymuje zasoby (\kod{no-quorum-policy=stop}), a~ponieważ algorytm \kod{ffsplit} arbitra
+przyznaje głos przy podziale tylko jednej stronie, obie połowy klastra nie mogą ogradzać się
+nawzajem~\cite{corosync-qdevice}. Ogradzanie jest zbędne także wtedy, gdy węzeł przełączany
+w~sposób kontrolowany (T1) albo zamykany poleceniem \kod{pcs cluster stop} (T10b) sam potwierdza
+zatrzymanie zasobów. Zostaje nieudane zatrzymanie zasobu. Przy włączonym \ac{stonith} kończy się
+ono ogrodzeniem~\cite{pacemaker-explained}, ale w~testach nie wystąpiło. Bez potwierdzonego
+ogrodzenia usługa nie startuje (T6), przez co dostępność przy awarii węzła zależy od jednego
+urządzenia \ac{stonith}.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/07-decyzje}
+\caption{Decyzje klastra po zdarzeniu, z~przypisaniem testów. Decyzję podejmuje każda partycja
+klastra osobno. Przejęcie usługi wymaga kworum i~potwierdzonego ogrodzenia partnera
+(opracowanie własne)}
+\label{fig:07-decyzje}
+\end{figure}
+
+\subsection{Test stabilności i~praca ciągła}\label{sec:07-stabilnosc}
+
+Dwie długie obserwacje bez ingerencji w~klaster sprawdzały, czy klaster nie wykrywa awarii, której
+nie ma, i~nie przełącza usługi bez powodu (tabela~\ref{tab:07-stabilnosc}).
+
+\begin{table}[!htb]
+\centering\footnotesize
+\caption{Test stabilności i~seria ciągła usługi OT (opracowanie własne)}\label{tab:07-stabilnosc}
+\begin{tabularx}{\linewidth}{@{}P{2.4cm} L L@{}}
+\toprule
+\textbf{Wielkość} & \textbf{Test stabilności 8\,h} & \textbf{Seria ciągła usługi OT, 52,6\,h}\\
+\midrule
+Okres & 4.10.2026, 00:03--08:03 & 16.10.2026 08:59 do 18.10.2026 13:36\\
+\liniaWiersza
+Obciążenie & system plików na DRBD i~VIP, bez zapisów (replikacja 0\,B/s) & 10 urządzeń, pomiar co 1\,s, QoS~1, bufor 600\\
+\liniaWiersza
+Pomiar & \kod{failover_probe.py} co 0,2\,s (ok.~144 tys. prób na cel), Zabbix (ICMP, 480 pomiarów; widok klastra, 1885 próbek co 15\,s), \kod{timeline.sh} & \kod{ot_sim.py} i~\kod{ot_probe.py}\\
+\liniaWiersza
+Przerwy & 0 przerw dłuższych niż 0,5\,s; utrata pakietów VIP 0\,\% & najdłuższa przerwa zapisu w~bazie 0,46\,s\\
+\liniaWiersza
+Dane & kworum, replikacja i~oba łącza Corosync stale sprawne & 1\,893\,931 pomiarów wygenerowanych i~potwierdzonych, wszystkie w~bazie (RPO~0), bez powtórzeń; największe opóźnienie zapisu 0,22\,s\\
+\liniaWiersza
+Zdarzenia klastra & 0 (ogradzanie, zasoby, Corosync, DRBD, łącza), 0 przełączeń & 0 przełączeń usługi (wynika z~przerwy zapisu nie dłuższej niż 0,46\,s); dzienników klastra nie analizowano\\
+\liniaWiersza
+Inne & SLA za 4.10.2026 do końca testu 100\,\%; CPU węzłów średnio 1,2--1,4\,\%, najwyżej 8\,\%; jeden prawdziwy problem informacyjny (różne wersje jądra) & --\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Usterki wykryte w~testach}\label{sec:07-usterki}
+
+Testy ujawniły jedenaście usterek (tabela~\ref{tab:07-usterki}). Żadna nie doprowadziła do utraty
+danych na poziomie bloków, a~jedna (kolejność zasobów usługi \ac{ot}) spowodowała utratę pomiarów
+na poziomie aplikacji. Poprawki sieci węzłów opisuje punkt~\ref{sec:06-rstp}. Bez osobnego
+potwierdzenia pozostały poprawki wyzwalacza braku kworum i~skryptu kontroli oraz ustawienie
+\kod{HandlePowerKey=ignore}~\cite{logind-conf}, sprawdzone tylko odczytem konfiguracji.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}P{1.5cm} P{2.9cm} P{3.8cm} P{3.6cm} P{2.6cm}@{}}
+\caption{Usterki wykryte w~testach i~ich poprawki (opracowanie własne)}\label{tab:07-usterki}\\
+\toprule
+\textbf{Test} & \textbf{Objaw} & \textbf{Przyczyna} & \textbf{Poprawka} & \textbf{Potwierdzenie}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Test} & \textbf{Objaw} & \textbf{Przyczyna} & \textbf{Poprawka} & \textbf{Potwierdzenie}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+T1 (restart node2) & przerwa usługi 42,2\,s & netplan ustawia priorytet RSTP po włączeniu RSTP; node2 chwilowo korzeniem & priorytet w~bazie OVS poza netplanem & restart node1 bez przerwy\\
+\liniaWiersza
+T1 (restarty) & DRBD w~stanie \texttt{StandAlone} po starcie partnera & \texttt{systemd-networkd} zdejmował adres kabla przy utracie łącza & \kod{ignore-carrier: true} dla \kod{enp1s0} & T2, powrót replikacji w~0,94\,s\\
+\liniaWiersza
+T7 & zbędne przeniesienie usługi i~powrót & \kod{dampen=5s} krótsze niż odstęp monitorów (7\,s) & \kod{dampen=30s} & T7, 3.~przebieg (odstęp 5,0\,s)\\
+\liniaWiersza
+T7 & zasoby ogradzające zablokowane na stałe & brak \kod{failure-timeout} po nieudanym starcie bez urządzenia STONITH & \kod{failure-timeout=2min} & T7, 2. i~3.~przebieg; T6\\
+\liniaWiersza
+T4 & ogrodzenie 14,3\,s zamiast ok.~11\,s & adresy weryfikacji pingowane po kolei & ping wszystkich adresów jednocześnie & T8 11,2\,s, T10a 11,25\,s\\
+\liniaWiersza
+T4 & węzeł wraca do klastra po 2\,min~11\,s & \texttt{wait-online} czekał na DNS na kablu bezpośrednim & własny warunek gotowości sieci, limit 60\,s & T6, 0,4\,s po pierwszym pingu\\
+\liniaWiersza
+T4 & brak alarmu „ogrodzono węzeł” & historia ogradzania czytana bez \kod{--verbose} & \kod{--verbose}; liczone tylko udane ogrodzenia & czyszczenie historii bez fałszywego alarmu\\
+\liniaWiersza
+T4 & fałszywy alarm braku kworum przy starcie węzła & wyzwalacz bez opóźnienia & alarm dopiero po pełnej minucie bez kworum & brak\\
+\liniaWiersza
+T8 & impuls najpierw uruchamia łagodne zamykanie & \kod{HandlePowerKey=poweroff} & \kod{HandlePowerKey=ignore} & odczyt ustawień przez \kod{busctl}\\
+\liniaWiersza
+T8 (przygotowanie) & skrypt kontroli fałszywie zgłaszał węzeł poza klastrem & \kod{grep -q} w~potoku przy \kod{pipefail} (SIGPIPE) & poprawione we wszystkich miejscach skryptu & brak\\
+\liniaWiersza
+T1 z~usługą OT & 369 utraconych pomiarów & urządzenia piszą do brokera, zanim kolektor wznowi sesję & VIP po grupie OT, kolektor gotowy po SUBACK & 3 przebiegi T1 z~RPO~0\\
+\end{longtable}
+}
+
+\section{Testy wydajnościowe i~obciążenie przy przełączaniu}\label{sec:07-wydajnosc}
+
+\subsection{Testy bazowe pamięci masowej i~łącza}\label{sec:07-bazowe}
+
+Zapis na urządzenie \ac{drbd} w~protokole~C kończy się dopiero wtedy, gdy dane trafią na dyski obu
+węzłów~\cite{drbd-guide}. Zatwierdzenie transakcji (\kod{COMMIT}) sprowadza się do zapisu
+dziennika \ac{wal} na trwały nośnik~\cite{postgresql-wal}. Testy bazowe miały ustalić narzut
+replikacji oraz to, czy wydajność ogranicza dysk, czy łącze. Oba węzły mają dysk Kingston A400
+SATA 240\,GB, czyli \ac{ssd} bez pamięci podręcznej DRAM, na którym leżą główny system plików
+i~wolumin pod \ac{drbd}. Ten sam dysk zmierzono programem \kod{fio}~\cite{fio-doc} w~katalogu
+\kod{/var/tmp}, bez replikacji, i~w~\kod{/mnt/drbd}. Różnica wyników jest narzutem replikacji.
+Cztery profile odwzorowują obciążenia spodziewane na klastrze. Zapis sekwencyjny blokami 1\,MiB
+z~kolejką~8 odpowiada kopiom zapasowym i~resynchronizacji, zapis 8\,KiB z~\kod{fdatasync} po
+każdej operacji i~kolejką~1 zatwierdzaniu transakcji, a~losowy zapis i~odczyt blokami 4\,KiB
+z~kolejką~32 stronom bazy i~dyskom maszyn wirtualnych. Pomiar wykonano 18.10.2026 na node1
+w~roli Primary (jądro 7.0.0-38, \ac{drbd} 8.4.11, \kod{fio} 3.41, plik 4\,GiB, profile po 60\,s,
+profil sekwencyjny i~losowe z~opcją \kod{direct}). Każdy profil wykonano jednokrotnie, dlatego
+ilorazy bliskie jedności traktuje się jako brak różnicy. Łącze zbadano programem
+\kod{iperf3}~\cite{iperf3-doc} (\ac{tcp}, 20\,s w~każdą stronę, \ac{mtu} 9000) i~pingiem
+(100 pakietów co 0,2\,s) na kablu i~w~sieci \ac{lan} (tabela~\ref{tab:07-bazowe}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Testy bazowe: koszt replikacji DRBD i~łącze 2,5\,GbE]{Testy bazowe: koszt replikacji
+DRBD (protokół~C) i~parametry łącza 2,5\,GbE, 18.10.2026 (opracowanie własne)}
+\label{tab:07-bazowe}
+\begin{tabularx}{\textwidth}{@{}P{4.6cm} P{1.9cm} P{1.9cm} P{1.3cm} L@{}}
+\toprule
+\textbf{Pomiar (\kod{fio})} & \textbf{Dysk lokalny} & \textbf{Na DRBD} & \textbf{Iloraz} & \textbf{Uwagi}\\
+\midrule
+Zapis sekwencyjny 1\,MiB, kolejka~8 & 482\,MB/s & 306\,MB/s & 0,64 & 306\,MB/s $\approx$ 2,45\,Gb/s\\
+\liniaWiersza
+\kod{COMMIT} (8\,KiB + \kod{fdatasync}), operacji na sekundę & 968 & 622 & 0,64 & \\
+\liniaWiersza
+\kod{COMMIT}, opóźnienie (mediana) & 0,73\,ms & 1,20\,ms & 1,64 & różnica 0,47\,ms\\
+\liniaWiersza
+\kod{COMMIT}, opóźnienie (99.~percentyl) & 1,99\,ms & 3,16\,ms & 1,59 & \\
+\liniaWiersza
+Losowy zapis 4\,KiB, kolejka~32 & 76\,795 \acs{iops} & 12\,339 \acs{iops} & 0,16 & największy spadek\\
+\liniaWiersza
+Losowy zapis, opóźnienie (99.~percentyl) & 0,49\,ms & 3,49\,ms & 7,07 & \\
+\liniaWiersza
+Losowy odczyt 4\,KiB, kolejka~32 & 59\,023 \acs{iops} & 63\,771 \acs{iops} & 1,08 & bez różnicy\\
+\liniaWiersza
+Losowy odczyt, opóźnienie (99.~percentyl) & 0,99\,ms & 0,86\,ms & 0,87 & \\
+\midrule
+\textbf{Pomiar (łącze)} & \multicolumn{3}{l}{\textbf{Wynik}} & \\
+\midrule
+\kod{iperf3}, \acs{tcp}, kabel 2,5\,GbE & \multicolumn{3}{P{5.1cm}}{node1$\rightarrow$node2 2475\,Mb/s, node2$\rightarrow$node1 2477\,Mb/s} & 0 retransmisji\\
+\liniaWiersza
+\acs{rtt}, kabel (100 pakietów) & \multicolumn{3}{P{5.1cm}}{średnio 0,266\,ms (0,187--0,326\,ms)} & \\
+\liniaWiersza
+\acs{rtt}, \acs{lan} (100 pakietów) & \multicolumn{3}{P{5.1cm}}{średnio 0,331\,ms (0,257--0,444\,ms)} & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Zapis sekwencyjny na \ac{drbd} osiągnął 306\,MB/s (2,45\,Gb/s), 64\,\% wyniku lokalnego.
+Program \kod{iperf3} zmierzył na tym samym kablu 2475--2477\,Mb/s bez retransmisji, zatem zapis
+sekwencyjny na \ac{drbd} ogranicza łącze. Przy szybszym łączu granicą stałby się zapewne dysk
+(482\,MB/s). Zatwierdzenie transakcji trwa na \ac{drbd} 1,20\,ms zamiast 0,73\,ms (mediana),
+a~różnicę ok.~0,47\,ms tworzą przesłanie danych kablem (\ac{rtt} 0,27\,ms) i~zapis z~opróżnieniem
+bufora na dysku partnera. Daje to 622 takie zapisy na sekundę. To dużo więcej, niż potrzebuje
+usługa \ac{ot}, której kolektor zatwierdza najwyżej 10 partii na sekundę (partię zamyka po
+100\,ms lub po 500 wiadomościach) niezależnie od liczby urządzeń, czyli ponad 60 razy mniej.
+Inaczej byłoby przy osobnej transakcji dla każdej wiadomości: 1000 urządzeń dałoby 1000
+zatwierdzeń na sekundę, więcej niż zmierzone 622.
+
+Najbardziej spada losowy zapis małymi blokami, do 16\,\% wyniku lokalnego, z~siedmiokrotnie
+dłuższym 99.~percentylem opóźnienia. Składa się na to prawdopodobnie kilka czynników:
+oczekiwanie każdego żądania na potwierdzenie partnera, porządkowanie zapisów przez \ac{drbd}~8.4
+opróżnianiem bufora dysku, kosztowne na dysku bez pamięci
+DRAM, oraz aktualizacje dziennika aktywności \ac{drbd}. Usługi \ac{ot} ten spadek nie dotyczy, ponieważ
+dziennik \ac{wal} jest zapisywany sekwencyjnie i~partiami. Dla maszyny wirtualnej trzeba by go
+zmierzyć w~systemie gościa. Odczyt losowy na \ac{drbd} dał 1,08 wyniku lokalnego, zgodnie z~domyślną
+w~\ac{drbd} 8.4 polityką równoważenia odczytów \kod{prefer-local}~\cite{drbd-conf-84}. Zabbix przechowuje średnią z~okna
+30\,s i~13-sekundowy zapis z~szybkością 306\,MB/s pokazał jako szczyt ok.~105\,MB/s.
+
+\subsection{Praca bez zdarzeń}\label{sec:07-p0}
+
+Pięciominutowa próba P0 z~usługą na node1 sprawdzała, czy jeden węzeł obsłuży
+usługę przy 1000 urządzeń. Obsłużył. Wszystkie 300\,012 wygenerowanych pomiarów zostało
+potwierdzonych i~zapisanych w~bazie, bez odrzuceń i~powtórzeń, w~tempie ok.~60\,000 na minutę,
+przy 1000 połączeniach bez zerwań. Opóźnienie zapisu wynosiło średnio ok.~0,08\,s i~najwyżej
+0,27\,s, a~najdłuższa przerwa zapisu 0,25\,s, przy czym średnie opóźnienie odpowiada oknu partii
+kolektora (do 100\,ms), a~sam zapis na dysk trwa 1,2\,ms.
+
+Procesor węzła z~usługą był zajęty średnio w~14,2\,\% bez \emph{iowait}, \emph{iowait} wynosił średnio 4,2\,\%, a~łącznie najwyżej 26\,\%. Węzeł zapasowy
+był zajęty średnio w~1,3\,\% (najwyżej 6\,\%). Replikacja przesyłała średnio 1,13\,MB/s
+(najwyżej 1,47\,MB/s), ok.~0,4\,\% przepustowości kabla, co daje ok.~1,1\,KB replikowanych danych
+na jeden pomiar: rekord \ac{wal}, wiersz tabeli i~wpisy w~trzech indeksach. Ciaśniej było
+z~deskryptorami plików. Broker zajmował ich przez całą próbę 1009, więc przy
+dawnym limicie 1024 zabrakłoby zapasu na falę ponownych połączeń po przełączeniu.
+
+Cztery serie ciągłe 10 urządzeń prowadzone między przebiegami kampanii objęły łącznie
+1\,091\,089 pomiarów, w~tym 1\,045\,773 w~serii ok.~29-godzinnej między sesjami~A i~B. Według
+bilansu sondy zginął jeden pomiar, przy restarcie kolektora w~trakcie wdrażania poprawki
+„\ac{vip} po grupie \ac{ot}”. Stara wersja kolektora odebrała go i~rozłączyła się bez
+potwierdzenia. Nowa wersja zapisuje i~potwierdza odebrane wiadomości przed rozłączeniem.
+
+\subsection{Przerwy i~straty danych przy przełączeniu}\label{sec:07-przebiegi}
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\setlength{\LTcapwidth}{\textwidth}
+\newcolumntype{N}{>{\raggedleft\arraybackslash}p{1.05cm}}
+\newcommand{\naglVIII}[1]{\scriptsize\bfseries\hspace{0pt}#1}
+\begin{longtable}{@{}P{1.0cm} P{3.75cm} N N N N N N N N@{}}
+\caption[Kampania z~usługą OT: przebiegi ze zdarzeniem]{Kampania z~usługą OT: przebiegi ze
+zdarzeniem. Konfiguracja bazowa to 100 urządzeń, QoS~1, bufor 600 pomiarów, sesja trwała
+kolektora i~zapis stanu brokera co 1800\,s. VIP i~MQTT to przerwy pingu adresu VIP i~portu 1883
+(\texttt{failover\_probe.py}), ogrodzenie to czas od zdarzenia do ogrodzenia węzła (tylko tam,
+gdzie go zapisano), pozostałe kolumny pochodzą z~\texttt{ot\_probe.py} (opracowanie
+własne)}\label{tab:07-przebiegi}\\
+\toprule
+\textbf{Id} & \textbf{Scenariusz (zmiana względem bazowej)} & \naglVIII{VIP [s]} & \naglVIII{MQTT [s]} & \naglVIII{Ogro\-dzenie po [s]} & \naglVIII{Prze\-rwa zapisu [s]} & \naglVIII{Utra\-cone} & \naglVIII{Odrzu\-cone} & \naglVIII{Powtó\-rzenia} & \naglVIII{Opróż\-nianie [s]}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Id} & \textbf{Scenariusz (zmiana względem bazowej)} & \naglVIII{VIP [s]} & \naglVIII{MQTT [s]} & \naglVIII{Ogro\-dzenie po [s]} & \naglVIII{Prze\-rwa zapisu [s]} & \naglVIII{Utra\-cone} & \naglVIII{Odrzu\-cone} & \naglVIII{Powtó\-rzenia} & \naglVIII{Opróż\-nianie [s]}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+\multicolumn{10}{@{}l}{\textit{Sesja A, 18.10.2026, awaria aplikacji (T9) i~przełączenie kontrolowane (T1)}}\\
+A1 & T9a, \texttt{kill -9} brokera na node1 & 0,00 & 12,00 & -- & 12,48 & 0 & 0 & 3 & 0,85\\
+\liniaWiersza
+A2 & T9b, nieudany start brokera na node1 & 0,83 & 18,01 & -- & 18,33 & 0 & 0 & 11 & 0,85\\
+\liniaWiersza
+A3-1 & T1, standby node2, \textbf{przed poprawką} & 1,04 & 5,20 & -- & 6,11 & \textbf{369} & 0 & 0 & 0,83\\
+\liniaWiersza
+A3b-1 & T1, standby node1, po poprawce & 7,07 & 7,01 & -- & 6,98 & 0 & 0 & 0 & 1,09\\
+\liniaWiersza
+A3b-2 & T1, standby node2, po poprawce & 7,07 & 7,01 & -- & 6,94 & 0 & 0 & 0 & 1,44\\
+\liniaWiersza
+A3b-3 & T1, standby node1, po poprawce & 7,28 & 7,21 & -- & 7,07 & 0 & 0 & 0 & 1,41\\
+\liniaWiersza
+A4 & T1, standby node2; QoS~0 & 7,07 & 7,01 & -- & 7,11 & \textbf{757} & 0 & 0 & 0,00\\
+\liniaWiersza
+A5 & T1, standby node1; 10 urządzeń & 6,86 & 7,01 & -- & 7,01 & 0 & 0 & 0 & 1,11\\
+\liniaWiersza
+A6 & T1, standby node2; 1000 urządzeń & 7,28 & 7,21 & -- & 7,18 & 0 & 0 & 0 & 1,22\\
+\midrule
+\multicolumn{10}{@{}l}{\textit{Sesja B, 19.10.2026, awaria jądra (T4) i~izolacja węzła aktywnego (T8)}}\\
+B1-1 & T4 node1 & 26,80 & 26,70 & ok.~14 & 27,60 & 9 & 0 & 0 & 1,01\\
+\liniaWiersza
+B1-2 & T4 node2 & 26,55 & 26,57 & -- & 26,55 & 10 & 0 & 0 & 0,19\\
+\liniaWiersza
+B1-3 & T4 node1 & 25,58 & 25,66 & -- & 25,66 & 9 & 0 & 0 & 0,96\\
+\liniaWiersza
+B2-1 & T8 node2 & 24,33 & 24,26 & -- & 24,20 & 1 & 0 & 0 & 0,92\\
+\liniaWiersza
+B2-2 & T8 node1 & 27,04 & 27,27 & -- & 27,05 & 6 & 0 & 0 & 0,88\\
+\liniaWiersza
+B2-3 & T8 node2 & 24,34 & 24,26 & 19,6 & 24,35 & 12 & 0 & 0 & 0,93\\
+\liniaWiersza
+B3 & T4 node1; QoS~0 & 28,08 & 28,07 & 23,4 & 27,99 & \textbf{890} & 0 & 0 & 0,87\\
+\liniaWiersza
+B4 & T4 node2; bez bufora & 25,73 & 25,73 & 20,9 & 25,86 & 9 & \textbf{1327} & 0 & 0,00\\
+\liniaWiersza
+B5 & T4 node1; sesja czysta kolektora & 25,17 & 25,24 & 20,6 & 25,19 & 5 & 0 & 0 & 1,00\\
+\liniaWiersza
+B6 & T4 node2; zapis stanu brokera co 1000 zmian & 25,79 & 25,64 & 21,0 & 25,79 & 12 & 0 & 1 & 1,00\\
+\liniaWiersza
+B7 & T4 node1; 10 urządzeń & 28,55 & 28,53 & 24,6 & 29,31 & 0 & 0 & 0 & 0,67\\
+\liniaWiersza
+B8 & T4 node2; 1000 urządzeń & 28,08 & 28,06 & 22,4 & 27,94 & 34 & 0 & 0 & 1,31\\
+\end{longtable}
+}
+
+Przy przełączeniu kontrolowanym po poprawce (A3b-1--3, A5, A6) przerwa portu \ac{mqtt} wyniosła
+7,01--7,21\,s przy 10, 100 i~1000 urządzeń, \ac{rpo} aplikacji było zerowe, bez powtórzeń,
+a~zaległości trafiły do bazy w~1,1--1,4\,s. Przerwa pingu \ac{vip} wydłużyła się przy tym
+z~1,04\,s (A3-1) do 7,07--7,28\,s. To skutek zamierzony: adres czeka teraz na całą usługę. Przy \ac{qos}~0 (A4) przepadło
+757 pomiarów wysłanych bez potwierdzenia w~czasie przerwy, co przy 100 pomiarach na sekundę
+odpowiada ok.~7,6\,s.
+
+W~12 przebiegach z~awarią węzła (T4, T8) przerwa usługi wyniosła 24--29\,s (port \ac{mqtt}
+24,26--28,53\,s), w~tym samym zakresie przy 10, 100 i~1000 urządzeń i~we wszystkich wariantach.
+Ogrodzenie kończyło się 19,6--24,6\,s po zdarzeniu (w~B1-1 ok.~14\,s), a~start usługi trwał
+ok.~4--5\,s, więc długość przerwy wyznaczają wykrycie awarii i~ogradzanie, a~nie liczba
+urządzeń.
+Przy \ac{qos}~1 z~buforem \ac{rpo} aplikacji odpowiadało jednej partii kolektora i~wyniosło
+0 pomiarów przy 10 urządzeniach (B7), 1--12 przy 100 (8 przebiegów) i~34 przy 1000 (B8). Są to
+pomiary z~okna ryzyka, potwierdzone urządzeniom, ale jeszcze niezatwierdzone przez kolektor.
+Potwierdza to jeden szczegół: w~B1-1 utracone pomiary 9 urządzeń miały ten sam numer kolejny
+(140), czyli pochodziły z~jednej partii, a~w~B7 partia w~locie była pusta. \ac{rpo} bloków
+wynosiło zero w~każdym przebiegu i~żaden nie zakończył się rozbieżnością danych. Test T10a, wykonany w~konfiguracji bazowej
+kampanii, dał przerwę 25,3\,s i~\ac{rpo} aplikacji równe 2, w~zakresie wyników kampanii.
+
+Straty w~wariantach zależały od ustawień urządzeń. Przy \ac{qos}~0 i~awarii węzła (B3) przepadło
+890 pomiarów wysłanych bez potwierdzeń do chwili wykrycia zerwania (średnio ok.~9\,s
+z~28-sekundowej przerwy).
+Bez bufora (B4) urządzenia odrzuciły 1327 pomiarów z~ok.~13\,s przerwy, w~których wiedziały
+o~zerwaniu. Sesja czysta kolektora (B5) i~zapis stanu brokera co 1000 zmian (B6) dały straty
+w~zakresie konfiguracji bazowej (5 i~12), ponieważ po poprawce „\ac{vip} po grupie \ac{ot}” broker nie
+ma w~chwili awarii kolejki dla kolektora. Powtórzenia (3 w~A1, 11 w~A2, 1 w~B6) wynikają
+z~semantyki \ac{qos}~1, czyli dostarczania „co najmniej raz”~\cite{mqtt-spec}.
+
+\subsection{Obciążenie węzłów przy przejęciu usługi}\label{sec:07-obciazenie}
+
+Obciążenie co 1\,s rejestrowano w~przebiegach z~1000 urządzeń, A6 (przełączenie kontrolowane)
+i~B8 (awaria jądra), pokazanych na rysunku~\ref{fig:07-obciazenie}. W~obu węzeł przejmujący,
+wcześniej obciążony w~ok.~1,5\,\%, przechodzi szczyt, po którym jego obciążenie wynosi średnio
+19,8\,\% (A6) i~14,7\,\% (B8), podobnie jak w~próbie P0. W~A6 węzeł oddający zatrzymuje usługi
+z~obciążeniem do 34\,\%, gdyż kolektor zapisuje wtedy odebrane wiadomości, broker zapisuje stan,
+a~baza kończy pracę, natomiast węzeł przejmujący osiąga 54\,\% ok.~10\,s po zdarzeniu, gdy
+1000 urządzeń łączy się ponownie i~dosyła zaległości. W~B8 szczyt ma dwie fazy. Zaraz po
+ogrodzeniu następują promocja \ac{drbd}, montowanie systemu plików i~odtworzenie bazy,
+z~\emph{iowait} do 12\,\%. Później start brokera, powrót adresu i~fala połączeń z~zaległościami
+z~1000 buforów dają 69\,\% przy 26\,\% \emph{iowait}, ok.~29\,s po zdarzeniu. Nawet w~najwyższej
+sekundzie ok.~30\,\% czasu procesora pozostaje wolne, więc pomiary nie wskazują, by procesor
+ograniczał czas przełączenia przy 1000 urządzeń. Zabbix, uśredniający obciążenie do minuty, pokazał w~B8 na node1 najwyżej
+13,8\,\%.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/08-obciazenie-vmstat}
+\caption[Obciążenie procesora węzłów przy przełączeniu z~1000 urządzeniami]{Obciążenie
+procesora węzłów co 1\,s przy przełączeniu usługi z~1000 urządzeniami, (a) przełączenie
+kontrolowane A6, (b) awaria jądra B8. Czerwona pionowa linia oznacza zdarzenie, szare pole przerwę
+usługi, w~(b) linie przerywane ogrodzenie (22,4\,s) i~powrót adresu VIP (28,0\,s), a~linia
+kropkowana gotowość bazy po odtworzeniu dziennika (24,7\,s). Dane z~\texttt{vmstat}. Zapis
+węzła node2 w~B8 urwał się wraz z~awarią jądra (opracowanie własne)}
+\label{fig:07-obciazenie}
+\end{figure}
+
+\subsection{Opóźnienie zapisu i~opróżnianie zaległości}\label{sec:07-opoznienie}
+
+Po przełączeniu pomiary zbuforowane w~urządzeniach trafiają do bazy z~opóźnieniem zbliżonym do
+czasu przerwy. W~przebiegach z~\ac{qos}~1 i~buforem sonda zmierzyła największe opóźnienie
+7,6--8,2\,s przy przełączeniu kontrolowanym po poprawce (5 przebiegów) i~24,6--29,5\,s przy
+awariach węzła (10 przebiegów). Zaległości opróżniano szybko: w~1,1--1,4\,s przy przełączeniu
+kontrolowanym i~w~0,2--1,3\,s przy awariach węzła (bez B4, w~którym urządzenia nie buforowały).
+Czas ten nie rośnie przy tym proporcjonalnie do zaległości. Przy 100 urządzeniach i~25\,s
+przerwy w~buforach czeka ok.~2500 pomiarów, opróżnianych w~0,2--1,0\,s, a~przy 1000 urządzeniach
+i~28\,s przerwy (B8) kolektor zapisał ok.~28~tys. pomiarów w~1,31\,s, ponad 20~tys. na sekundę.
+
+\subsection{Resynchronizacja DRBD}\label{sec:07-resynchronizacja}
+
+Po powrocie ogrodzonego lub wyłączonego węzła \ac{drbd} przesyła mu bloki zmienione podczas jego
+nieobecności, a~do końca resynchronizacji kopia na powracającym węźle jest niespójna
+(\texttt{Inconsistent}) i~nie może przejąć usługi~\cite{drbd-guide-84}. Awaria węzła aktywnego
+w~tym czasie zatrzymałaby usługę. Stąd nazwa: okno bez ochrony.
+W~testach z~4.10.2026 resynchronizacja trwała 3,4\,s (T4), 5,6\,s (T6) i~9\,s (T8, 32\,MB).
+W~przebiegu A6 node2 po ok.~10\,min w~trybie standby przy 1000 urządzeń nadrabiał 520\,MB przez
+98\,s (ok.~5,3\,MB/s). W~T10a, bez obciążenia usługą, ok.~1,13\,GiB zmian nadrobiono w~ok.~70\,s
+(co najmniej ok.~16\,MiB/s). Obie szybkości są co najmniej o~rząd wielkości mniejsze od
+306\,MB/s zapisu sekwencyjnego na \ac{drbd}, co wskazuje na regulator \ac{drbd} jako czynnik
+ograniczający. W~wersji~8.4 regulator domyślnie dobiera szybkość dynamicznie, tak aby zostawić
+pasmo dla bieżącej replikacji~\cite{drbd-guide-84}, a~konfiguracja zasobu w~klastrze nie zmienia
+jego ustawień. Dlaczego w~A6 resynchronizacja była co najmniej trzy razy wolniejsza niż w~T10a,
+z~zebranych danych nie wynika.
+Podniesienie limitu szybkości resynchronizacji skróciłoby okno bez ochrony kosztem chwilowego
+obciążenia kabla, którym biegnie też bieżąca replikacja.
+
+\subsection{Zestawienie wyników z~wymaganiami}\label{sec:07-wymagania}
+
+W~tabeli~\ref{tab:07-wymagania} wyniki odniesiono do wymagań z~rozdziału~\ref{chap:wymagania}.
+Częściowo spełniono wymaganie, by ogrodzony węzeł pozostawał wyłączony, a~wymaganie W4 czeka na
+wdrożenie maszyny wirtualnej. Wymagania dotyczące budowy urządzenia \ac{stonith} sprawdza
+rozdział~\ref{chap:stonith}.
+
+{\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}P{1.3cm} P{10.6cm} P{2.6cm}@{}}
+\caption{Wyniki testów wobec wymagań W~i~F (opracowanie własne)}\label{tab:07-wymagania}\\
+\toprule
+\textbf{Wym.} & \textbf{Wynik testów} & \textbf{Ocena}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Wym.} & \textbf{Wynik testów} & \textbf{Ocena}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+W1, W2 & P0, jeden węzeł obsłużył 1000 urządzeń; 300\,012 pomiarów bez strat, opóźnienie zapisu najwyżej 0,27\,s, procesor średnio 14,2\,\% & spełnione\\
+\liniaWiersza
+W3 & przejęcie przy 1000 urządzeń, procesor najwyżej 54\,\% (A6) i~69\,\% (B8), zaległości zapisane w~1,22--1,31\,s & spełnione\\
+\liniaWiersza
+W4 & maszyny wirtualnej nie wdrożono; pamięci z~nią nie mierzono & nie sprawdzono\\
+\liniaWiersza
+W5 & zapis potwierdzany po utrwaleniu na obu węzłach (protokół~C), zatwierdzenie transakcji 1,20\,ms wobec 0,73\,ms lokalnie; pojemność woluminu oszacowana w~rozdziale~\ref{chap:wymagania} & spełnione\\
+\liniaWiersza
+W6 & kabel 2,5\,GbE, 2475--2477\,Mb/s; zapis sekwencyjny na DRBD 306\,MB/s & spełnione\\
+\liniaWiersza
+W7 & T2, T3, T7 bez ogradzania i~bez rozdzielenia węzłów; zbędne przeniesienie usługi w~1.~przebiegu T7 usunięte poprawką \kod{dampen} & spełnione po poprawce\\
+\liniaWiersza
+W8 & sondy mierzyły dostępność usługi przez adres VIP we wszystkich przełączeniach & spełnione\\
+\liniaWiersza
+W9 & T5, kworum z~2 z~3 głosów, usługa bez przerwy & spełnione\\
+\liniaWiersza
+W10 & T4, T8, T10a i~12 przebiegów kampanii z~awarią węzła, ogrodzenie przed przejęciem usługi & spełnione\\
+\liniaWiersza
+W11 & żaden test nie dał dwóch węzłów aktywnych ani \emph{split-brain} & spełnione\\
+\liniaWiersza
+W12 & RPO bloków 0 w~T8 (731 z~731 zapisów), T10a i~wszystkich przebiegach kampanii & spełnione\\
+\liniaWiersza
+W13 & przełączenie kontrolowane po poprawce z~RPO aplikacji 0 (A3b, A5, A6); awaria węzła 0, 1--12 i~34 pomiary przy 10, 100 i~1000 urządzeń (jedna partia kolektora) & spełnione po poprawce „VIP po grupie OT”\\
+\liniaWiersza
+W14 & awaria węzła 22,9--29\,s, poniżej 86,4\,s i~bufora 10\,min; przełączenie kontrolowane ok.~7\,s bez ogradzania; T6 (awaria węzła i~urządzenia STONITH naraz) 251,2\,s & spełnione\\
+\liniaWiersza
+W15 & T6, bez potwierdzonego ogrodzenia usługa nie wystartowała & spełnione\\
+\liniaWiersza
+W16 & resynchronizacja samoczynna po każdym powrocie węzła; w~T10a ogrodzony węzeł uruchomił się sam po powrocie zasilania (BIOS) & częściowo\\
+\liniaWiersza
+W18 & awarie zasilania (T10a) i~sieci (T2, T3, T7, T8) wywołane w~kontrolowany sposób; przerwa mierzona sondami na stacji, obciążenie programem \kod{vmstat} & spełnione\\
+\liniaWiersza
+F1 & urządzenie wyłączyło węzeł zawieszony (T4), odcięty od sieci (T8) i~wyłączony programowo (T10b) & spełnione\\
+\liniaWiersza
+F2 & agent zgłaszał sukces po braku odpowiedzi na ping, bez fałszywego sukcesu (T10b); ping nie odróżnia wyłączenia od braku zasilania & spełnione z~ograniczeniem\\
+\end{longtable}
+}
+
+\subsection{Wnioski}\label{sec:07-wnioski}
+
+We wszystkich scenariuszach spełnione były trzy warunki poprawności
+z~punktu~\ref{sec:07-wielkosci}: usługa działała najwyżej na jednym węźle, nie wystąpił
+\emph{split-brain}, a~\ac{rpo} bloków wynosiło zero wszędzie, gdzie je mierzono. Przy awarii węzła
+aktywnego usługa wracała po 22,9--25,3\,s w~testach T4, T8 i~T10a oraz po 24--29\,s w~kampanii
+z~usługą \ac{ot}, a~przy przełączeniu kontrolowanym po ok.~7\,s, przy 10, 100 i~1000 urządzeń.
+Większość przerwy przy awarii, 19,6--24,6\,s, zajmują wykrycie awarii i~ogrodzenie, a~start
+usługi tylko ok.~4--5\,s. Krótszą przerwę dałaby więc tylko zmiana mechanizmu ogradzania, a~nie
+mocniejszy sprzęt. Procesor w~szczycie przejęcia miał ok.~30\,\% wolnego czasu, a~kolektor
+opróżniał zaległości z~szybkością ponad 20~tys. pomiarów na sekundę.
+
+\ac{rpo} aplikacji zależy od chwili, w~której aplikacja potwierdza odbiór danych. Przy \ac{qos}~1
+i~buforze w~urządzeniach straty przy awarii węzła ograniczyły się do jednej partii kolektora,
+czyli pomiarów z~ostatnich ok.~100\,ms, a~okno to można by zmniejszyć, skracając czas zbierania
+partii, ponieważ \ac{drbd} ma ponad 60-krotny zapas zatwierdzeń. Ten wariant zostaje do sprawdzenia.
+Strat przy \ac{qos}~0 (757 i~890 pomiarów) i~bez bufora (1327 odrzuconych) klaster nie
+ogranicza.
+
+Replikacja ograniczyła duże zapisy sekwencyjne do przepustowości kabla (306\,MB/s wobec 482\,MB/s
+lokalnie), a~losowy zapis 4\,KiB do 16\,\% wyniku lokalnego. Drugiego ograniczenia usługa \ac{ot}
+nie odczuwa. Maszyna wirtualna mogłaby. Regulator \ac{drbd} ograniczył resynchronizację do
+ok.~5,3\,MB/s (A6), a~okno bez ochrony trwało wtedy 98\,s.
+
+Monitoring uśredniający dane do 30--60\,s zaniżał krótkie zjawiska od 3 do 5 razy
+(punkty~\ref{sec:07-bazowe} i~\ref{sec:07-obciazenie}), więc trzeba je mierzyć narzędziami
+o~rozdzielczości 1\,s lub lepszej. Dwie usterki z~testu T7 wykryło dopiero porównanie dzienników
+z~oczekiwaniem zapisanym przed testem.
+
+Testy ujawniły też słabe strony rozwiązania: zależność dostępności od jednego urządzenia
+\ac{stonith} (T6), weryfikację wyłączenia wyłącznie pingiem i~samoczynny start węzła po powrocie
+zasilania (T10) oraz wrażliwość kworum na konfigurację sieci warstwy drugiej (incydent \ac{rstp}).
+Kierunki poprawy podaje rozdział~\ref{chap:podsumowanie}.

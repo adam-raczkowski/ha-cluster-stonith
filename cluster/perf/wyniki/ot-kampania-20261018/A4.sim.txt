@@ -1,0 +1,24 @@
+seria 20261018-160216: 100 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 0, bufor 600; dziennik ~/ot-kampania/A4.log
+16:02:26 połączone 100/100, potwierdzone 1000, odrzucone 0, w buforach 0, w locie 0
+16:02:36 połączone 100/100, potwierdzone 2001, odrzucone 0, w buforach 0, w locie 0
+16:02:46 połączone 100/100, potwierdzone 3001, odrzucone 0, w buforach 0, w locie 0
+16:02:56 połączone 100/100, potwierdzone 4001, odrzucone 0, w buforach 0, w locie 0
+16:03:06 połączone 100/100, potwierdzone 5001, odrzucone 0, w buforach 0, w locie 0
+16:03:16 połączone 100/100, potwierdzone 6001, odrzucone 0, w buforach 0, w locie 0
+16:03:26 połączone 100/100, potwierdzone 7001, odrzucone 0, w buforach 0, w locie 0
+16:03:36 połączone 100/100, potwierdzone 8001, odrzucone 0, w buforach 0, w locie 0
+16:03:46 połączone 100/100, potwierdzone 9001, odrzucone 0, w buforach 0, w locie 0
+16:03:56 połączone 100/100, potwierdzone 10001, odrzucone 0, w buforach 0, w locie 0
+16:04:06 połączone 100/100, potwierdzone 11001, odrzucone 0, w buforach 0, w locie 0
+16:04:16 połączone 100/100, potwierdzone 12001, odrzucone 0, w buforach 0, w locie 0
+16:04:26 połączone 87/100, potwierdzone 12997, odrzucone 0, w buforach 4, w locie 0; ostatni błąd: brak odpowiedzi brokera
+16:04:36 połączone 100/100, potwierdzone 14001, odrzucone 0, w buforach 0, w locie 0
+16:04:46 połączone 100/100, potwierdzone 15001, odrzucone 0, w buforach 0, w locie 0
+16:04:56 połączone 100/100, potwierdzone 16001, odrzucone 0, w buforach 0, w locie 0
+16:05:06 połączone 100/100, potwierdzone 17001, odrzucone 0, w buforach 0, w locie 0
+16:05:16 połączone 100/100, potwierdzone 18001, odrzucone 0, w buforach 0, w locie 0
+16:05:26 połączone 100/100, potwierdzone 19001, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261018-160216: potwierdzone 19387, odrzucone 0, połączeń 200, zerwań 100
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/A4.log

@@ -1,0 +1,7 @@
+2026-10-18 15:42:34 start A3b-2: urządzeń 100, QoS 1, bufor 600
+2026-10-18 15:43:34 pełne tempo: 6000 100 0.120148
+2026-10-18 15:44:34 ZDARZENIE — wykonaj i utwórz ~/ot-kampania/A3b-2.zdarzenie
+2026-10-18 15:44:38 zdarzenie zgłoszone
+2026-10-18 15:45:48 usługa i zaległości w normie: 5999 100 0.138227
+2026-10-18 15:45:49 symulator zatrzymany: koniec serii 20261018-154234: potwierdzone 19444, odrzucone 0, połączeń 200, zerwań 100
+2026-10-18 15:45:49 koniec A3b-2

@@ -1,0 +1,16 @@
+Analiza strat A3-1 (T1, 100 urządzeń, QoS 1, bufor 600), 18.10.2026.
+Czasy z dzienników: kolektor zatrzymany na node2 14:50:30.80, broker zatrzymany na node2 14:50:31.25,
+broker wystartował na node1 14:50:36.19, kolektor połączony na node1 14:50:36.73 („sesja wznowiona”).
+Porównanie dziennika symulatora (czas potwierdzenia PUBACK) z tabelą pomiary:
+
+utracone: 369, urządzeń z utratą: 81
+potwierdzenia utraconych: od -5.385 s do +0.568 s względem startu brokera na node1
+wszystkie potwierdzone w oknie start brokera → wznowienie sesji kolektora (0.537 s): 311, z nich w bazie: 0
+potwierdzone w 5 s po wznowieniu sesji: 730, z nich w bazie: 721
+potwierdzone w 6 s przed startem brokera na node1 (stary broker na node2): 108, w bazie: 59
+
+Wniosek: broker po restarcie przywraca sesję kolektora z pliku trwałości („session present”), ale
+wiadomości opublikowane, zanim kolektor połączy się i zasubskrybuje ponownie, nie trafiają do tej
+sesji — urządzenia dostają PUBACK, a pomiar ginie. Giną też wiadomości zakolejkowane dla kolektora
+między jego zatrzymaniem a zatrzymaniem brokera (nie przetrwały zapisu i odczytu pliku trwałości).
+A1 i A2 nie straciły nic, bo urządzenia wróciły po kolektorze (wyścig o ułamek sekundy).

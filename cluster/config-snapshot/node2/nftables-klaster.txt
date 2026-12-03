@@ -1,0 +1,36 @@
+table inet klaster {
+	set wezly_lan {
+		type ipv4_addr
+		elements = { 192.168.0.10, 192.168.0.11 }
+	}
+
+	set wezly_kabel {
+		type ipv4_addr
+		elements = { 10.10.10.1, 10.10.10.2 }
+	}
+
+	set administracja {
+		type ipv4_addr
+		flags interval
+		elements = { 10.20.0.0/24, 192.168.0.0/24 }
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		ct state invalid drop
+		iif "lo" accept
+		meta l4proto { icmp, ipv6-icmp } accept
+		ip saddr @wezly_lan udp dport 5405 accept
+		iifname "enp1s0" ip saddr @wezly_kabel udp dport 5406 accept
+		iifname "enp1s0" ip saddr @wezly_kabel tcp dport 7788 accept
+		ip saddr @wezly_lan tcp dport 2224 accept
+		ip saddr @wezly_kabel tcp dport 2224 accept
+		ip saddr @administracja tcp dport 22 accept
+		ip saddr @wezly_kabel tcp dport 22 accept
+		ip saddr 192.168.0.30 tcp dport 10050 accept
+		ip daddr 192.168.0.50 ip saddr 192.168.0.0/24 tcp dport { 1883, 5432 } accept
+		meta pkttype { broadcast, multicast } drop
+		limit rate 5/minute burst 5 packets log prefix "klaster-odrzucono: "
+	}
+}

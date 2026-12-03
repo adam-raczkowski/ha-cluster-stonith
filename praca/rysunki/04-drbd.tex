@@ -1,0 +1,20 @@
+\begin{tikzpicture}[
+  w/.style={draw=black!70, thick, fill=white, rounded corners=1.5pt, align=center,
+            font=\scriptsize, minimum width=5.4cm, minimum height=0.95cm, inner sep=3pt},
+  ]
+  \foreach \x/\n/\rl in {-4.5/a/Secondary, 4.5/b/Primary} {
+    \node[w, fill=black!7] (\n1) at (\x,0) {SSD Kingston A400, 223,6\,GiB\\\texttt{/dev/sda}};
+    \node[w] (\n2) at (\x,1.35) {partycja \texttt{sda4}, 158,5\,GiB\\wolumin fizyczny LVM};
+    \node[w] (\n3) at (\x,2.7) {grupa \texttt{vg\_cluster}\\wolumin logiczny \texttt{lv\_drbd}};
+    \node[w, fill=cDirect!14] (\n4) at (\x,4.05) {\textbf{DRBD \texttt{r0}}: \texttt{/dev/drbd0}\\rola \rl, metadane wewnętrzne};
+    \foreach \i/\j in {1/2,2/3,3/4} {\draw[->] (\n\i) -- (\n\j);}
+  }
+  \node[w, fill=cLan!12] (b5) at (4.5,5.4) {ext4 (155\,GiB) w~\texttt{/mnt/drbd}\\zasób \texttt{DRBD\_FS}};
+  \node[w, dashed, text=black!60] (a5) at (-4.5,5.4) {system plików niezamontowany};
+  \draw[->] (b4) -- (b5);
+  \draw[->, dashed, black!50] (a4) -- (a5);
+  \draw[<->, kDirect] (a4.east) -- node[opis, above] {replikacja synchroniczna}
+    node[opis, below] {protokół C, TCP 7788} (b4.west);
+  \node[font=\small\bfseries] at (-4.5,6.3) {węzeł pasywny};
+  \node[font=\small\bfseries] at (4.5,6.3) {węzeł aktywny};
+\end{tikzpicture}

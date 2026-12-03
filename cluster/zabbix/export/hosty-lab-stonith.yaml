@@ -1,0 +1,811 @@
+zabbix_export:
+  version: '7.4'
+  host_groups:
+    - uuid: 5568e4f7bea245998a84253b92b37047
+      name: 'Lab STONITH'
+  hosts:
+    - host: esp32
+      name: 'ESP32 STONITH'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.20
+          interface_ref: if1
+      items:
+        - name: 'ESP32: firmware'
+          type: DEPENDENT
+          key: esp32.firmware
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.firmware
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+        - name: 'ESP32: link Ethernet'
+          type: DEPENDENT
+          key: esp32.link
+          value_type: TEXT
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.link
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'last(/esp32/esp32.link)<>"up"'
+              name: 'ESP32: brak linku Ethernet'
+              priority: HIGH
+              description: |
+                Moduł W5500 zgłasza brak linku — kabel lub port przełącznika (Gi1/0/6). Firmware sam próbuje
+                odzyskać połączenie.
+              tags:
+                - tag: component
+                  value: stonith-device
+        - name: 'ESP32: przekaźnik K1 wciśnięty'
+          type: DEPENDENT
+          key: 'esp32.relay[1]'
+          valuemap:
+            name: 'ESP32: przekaźnik'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.nodes[0].relay'
+            - type: BOOL_TO_DECIMAL
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'min(/esp32/esp32.relay[1],1m)=1'
+              name: 'ESP32: przekaźnik wciśnięty dłużej niż minutę (K1)'
+              priority: HIGH
+              description: |
+                Przekaźnik K1 (node1) jest załączony ponad minutę — przy działającym bezpieczniku (10 s) nie powinno
+                się to zdarzyć. Odłącz zasilanie ESP32 i sprawdź przekaźnik, zanim przycisk zasilania node1
+                zostanie uszkodzony lub węzeł wyłączony.
+              tags:
+                - tag: component
+                  value: stonith-device
+        - name: 'ESP32: przekaźnik K2 wciśnięty'
+          type: DEPENDENT
+          key: 'esp32.relay[2]'
+          valuemap:
+            name: 'ESP32: przekaźnik'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.nodes[1].relay'
+            - type: BOOL_TO_DECIMAL
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'min(/esp32/esp32.relay[2],1m)=1'
+              name: 'ESP32: przekaźnik wciśnięty dłużej niż minutę (K2)'
+              priority: HIGH
+              description: |
+                Przekaźnik K2 (node2) jest załączony ponad minutę — jak dla K1: odłącz zasilanie ESP32 i sprawdź
+                przekaźnik.
+              tags:
+                - tag: component
+                  value: stonith-device
+        - name: 'ESP32: licznik impulsów kanału 1 (node1)'
+          type: DEPENDENT
+          key: 'esp32.seq[1]'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.nodes[0].seq'
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'change(/esp32/esp32.seq[1])>0'
+              name: 'ESP32: wykonano impuls na kanale 1 (node1)'
+              priority: INFO
+              description: |
+                Informacja: wykonano impuls dla node1 (panel, agent albo ogrodzenie). Przy ogrodzeniu pojawi się
+                też alarm „ogrodzono węzeł”.
+              tags:
+                - tag: component
+                  value: stonith-device
+        - name: 'ESP32: licznik impulsów kanału 2 (node2)'
+          type: DEPENDENT
+          key: 'esp32.seq[2]'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.nodes[1].seq'
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'change(/esp32/esp32.seq[2])>0'
+              name: 'ESP32: wykonano impuls na kanale 2 (node2)'
+              priority: INFO
+              description: 'Informacja: wykonano impuls dla node2 (panel, agent albo ogrodzenie).'
+              tags:
+                - tag: component
+                  value: stonith-device
+        - name: 'ESP32: GET /status'
+          type: HTTP_AGENT
+          key: esp32.status
+          delay: 30s
+          history: 1d
+          value_type: TEXT
+          timeout: 5s
+          url: 'http://192.168.0.20/status'
+          headers:
+            - name: X-Auth-Token
+              value: '{$ESP32.TOKEN}'
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'nodata(/esp32/esp32.status,2m)=1'
+              name: 'ESP32: brak odpowiedzi API /status od 2 minut'
+              priority: HIGH
+              description: |
+                Urządzenie STONITH nie odpowiada — klaster nie zdoła ogrodzić węzła. Sprawdź zasilanie USB i kabel
+                sieciowy ESP32, ping 192.168.0.20, log na porcie szeregowym. Do czasu naprawy przełączenie usługi
+                po awarii węzła się nie odbędzie.
+              tags:
+                - tag: component
+                  value: stonith-device
+        - name: 'ESP32: czas pracy'
+          type: DEPENDENT
+          key: esp32.uptime
+          value_type: FLOAT
+          units: uptime
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.uptime_ms
+            - type: MULTIPLIER
+              parameters:
+                - '0.001'
+          master_item:
+            key: esp32.status
+          tags:
+            - tag: component
+              value: stonith-device
+          triggers:
+            - expression: 'last(/esp32/esp32.uptime)<last(/esp32/esp32.uptime,#2)'
+              name: 'ESP32: urządzenie zrestartowało się'
+              priority: WARNING
+              description: |
+                Czas pracy ESP32 spadł — restart (zasilanie, watchdog). Impuls w toku przy restarcie jest przerywany
+                (kierunek bezpieczny). Sprawdź log na porcie szeregowym, jeśli restarty się powtarzają.
+              tags:
+                - tag: component
+                  value: stonith-device
+      tags:
+        - tag: component
+          value: stonith-device
+      macros:
+        - macro: '{$ESP32.TOKEN}'
+          type: SECRET_TEXT
+      valuemaps:
+        - name: 'ESP32: przekaźnik'
+          mappings:
+            - value: '0'
+              newvalue: Spoczynek
+            - value: '1'
+              newvalue: WCIŚNIĘTY
+    - host: failover-probe
+      name: 'Pomiary przełączeń'
+      groups:
+        - name: 'Lab STONITH'
+      items:
+        - name: 'Pomiar: opis zdarzenia'
+          type: TRAP
+          key: failover.event
+          value_type: TEXT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: przerwa w łączności (nfs)'
+          type: TRAP
+          key: 'failover.gap[nfs]'
+          value_type: FLOAT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          units: s
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: przerwa w łączności (node1)'
+          type: TRAP
+          key: 'failover.gap[node1]'
+          value_type: FLOAT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          units: s
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: przerwa w łączności (node2)'
+          type: TRAP
+          key: 'failover.gap[node2]'
+          value_type: FLOAT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          units: s
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: przerwa w łączności (restic)'
+          type: TRAP
+          key: 'failover.gap[restic]'
+          value_type: FLOAT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          units: s
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: przerwa w łączności (smb)'
+          type: TRAP
+          key: 'failover.gap[smb]'
+          value_type: FLOAT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          units: s
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: przerwa w łączności (vip)'
+          type: TRAP
+          key: 'failover.gap[vip]'
+          value_type: FLOAT
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          units: s
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: utracone pakiety w przerwie (nfs)'
+          type: TRAP
+          key: 'failover.lost[nfs]'
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: utracone pakiety w przerwie (node1)'
+          type: TRAP
+          key: 'failover.lost[node1]'
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: utracone pakiety w przerwie (node2)'
+          type: TRAP
+          key: 'failover.lost[node2]'
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: utracone pakiety w przerwie (restic)'
+          type: TRAP
+          key: 'failover.lost[restic]'
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: utracone pakiety w przerwie (smb)'
+          type: TRAP
+          key: 'failover.lost[smb]'
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Pomiar: utracone pakiety w przerwie (vip)'
+          type: TRAP
+          key: 'failover.lost[vip]'
+          allowed_hosts: '127.0.0.1,192.168.0.4'
+          tags:
+            - tag: component
+              value: pomiary
+        - name: 'Test powiadomień: stan'
+          type: TRAP
+          key: notify.test
+          allowed_hosts: 127.0.0.1
+          tags:
+            - tag: component
+              value: monitoring
+          triggers:
+            - expression: last(/failover-probe/notify.test)=1
+              name: 'Test powiadomień e-mail'
+              priority: WARNING
+              description: 'Problem testowy z notifications.py --test; skrypt sam go rozwiązuje. Nie wymaga działań.'
+              tags:
+                - tag: component
+                  value: monitoring
+    - host: klaster
+      name: 'Klaster (widok zbiorczy)'
+      groups:
+        - name: 'Lab STONITH'
+      items:
+        - name: 'Koordynator (DC)'
+          type: CALCULATED
+          key: klaster.dc
+          delay: 15s
+          history: 90d
+          params: '1*max(find(/node1/cluster.metric[pcmk.dc],,"eq","node1")*(count(/node1/cluster.metric[ts],90s)>0),find(/node2/cluster.metric[pcmk.dc],,"eq","node1")*(count(/node2/cluster.metric[ts],90s)>0))+2*max(find(/node1/cluster.metric[pcmk.dc],,"eq","node2")*(count(/node1/cluster.metric[ts],90s)>0),find(/node2/cluster.metric[pcmk.dc],,"eq","node2")*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: węzeł'
+          tags:
+            - tag: component
+              value: klaster
+          triggers:
+            - expression: 'min(/klaster/klaster.dc,1m)=3'
+              name: 'Klaster: węzły widzą różne DC (rozbieżny widok klastra)'
+              priority: HIGH
+              description: |
+                Węzły od minuty widzą innego koordynatora — możliwy podział klastra. Sprawdź `crm_mon -1` i
+                `corosync-quorumtool -s` na OBU węzłach; węzeł bez kworum powinien zostać ogrodzony. Nie wykonuj
+                ręcznie akcji na zasobach, dopóki stan się nie wyjaśni.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - name: 'Replikacja DRBD'
+          type: CALCULATED
+          key: klaster.drbd_ok
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[drbd.ok])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[drbd.ok])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: replikacja'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Nieudane akcje'
+          type: CALCULATED
+          key: klaster.failures
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[pcmk.failures])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[pcmk.failures])*(count(/node2/cluster.metric[ts],90s)>0))'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Zasoby ogradzające uruchomione'
+          type: CALCULATED
+          key: klaster.fencing_ready
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[pcmk.stonith_started])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[pcmk.stonith_started])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: z dwóch'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Wolne miejsce w systemie plików DRBD'
+          type: CALCULATED
+          key: klaster.fs_free
+          delay: 15s
+          history: 90d
+          value_type: FLOAT
+          units: B
+          params: 'max(last(/node1/cluster.metric[fs.free])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[fs.free])*(count(/node2/cluster.metric[ts],90s)>0))'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Zajętość systemu plików DRBD'
+          type: CALCULATED
+          key: klaster.fs_used
+          delay: 15s
+          history: 90d
+          value_type: FLOAT
+          units: '%'
+          params: 'max(last(/node1/cluster.metric[fs.used_pct])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[fs.used_pct])*(count(/node2/cluster.metric[ts],90s)>0))'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Łącza Corosync'
+          type: CALCULATED
+          key: klaster.links
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[corosync.links_connected])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[corosync.links_connected])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: z dwóch'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Węzły online (Pacemaker)'
+          type: CALCULATED
+          key: klaster.nodes_online
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[pcmk.nodes_online])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[pcmk.nodes_online])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: z dwóch'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Węzeł z DRBD Promoted'
+          type: CALCULATED
+          key: klaster.promoted
+          delay: 15s
+          history: 90d
+          params: '1*max(find(/node1/cluster.metric[pcmk.promoted_node],,"eq","node1")*(count(/node1/cluster.metric[ts],90s)>0),find(/node2/cluster.metric[pcmk.promoted_node],,"eq","node1")*(count(/node2/cluster.metric[ts],90s)>0))+2*max(find(/node1/cluster.metric[pcmk.promoted_node],,"eq","node2")*(count(/node1/cluster.metric[ts],90s)>0),find(/node2/cluster.metric[pcmk.promoted_node],,"eq","node2")*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: węzeł'
+          tags:
+            - tag: component
+              value: klaster
+          triggers:
+            - expression: 'max(/klaster/klaster.promoted,1m)=0'
+              name: 'Klaster: żaden węzeł nie ma DRBD w roli Promoted'
+              priority: HIGH
+              description: |
+                Żaden węzeł nie jest Primary, więc system plików i usługa nie działają. Sprawdź `pcs status`,
+                `cat /proc/drbd` (Outdated/Inconsistent? StandAlone?) i ograniczenia fencingu DRBD
+                (`pcs constraint | grep drbd-fence`).
+              tags:
+                - tag: component
+                  value: drbd
+        - name: QDevice
+          type: CALCULATED
+          key: klaster.qdevice
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[qdevice.connected])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[qdevice.connected])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: połączenie'
+          tags:
+            - tag: component
+              value: klaster
+        - name: Kworum
+          type: CALCULATED
+          key: klaster.quorum
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[quorum.quorate])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[quorum.quorate])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: kworum'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Węzły raportujące stan'
+          type: CALCULATED
+          key: klaster.reporting
+          delay: 15s
+          history: 90d
+          params: '(count(/node1/cluster.metric[ts],90s)>0)+(count(/node2/cluster.metric[ts],90s)>0)'
+          valuemap:
+            name: 'Lab: z dwóch'
+          tags:
+            - tag: component
+              value: klaster
+          triggers:
+            - expression: 'max(/klaster/klaster.reporting,2m)=0'
+              name: 'Klaster: brak świeżych danych z obu węzłów'
+              priority: HIGH
+              description: |
+                Zabbix nie dostaje migawek z żadnego węzła: oba węzły wyłączone, VM z Zabbixem odcięta od LAN
+                labu (PC, kabel do S1 `Gi1/0/8`, mostek `br0`) lub awaria agentów. Sprawdź ping 192.168.0.10/.11
+                z PC, `bridge link show` na PC i `systemctl status zabbix-agent2 cluster-state` na węzłach.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - name: STONITH
+          type: CALCULATED
+          key: klaster.stonith
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[pcmk.stonith_enabled])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[pcmk.stonith_enabled])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: włączony'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Postęp synchronizacji DRBD'
+          type: CALCULATED
+          key: klaster.sync
+          delay: 15s
+          history: 90d
+          value_type: FLOAT
+          units: '%'
+          params: 'min(last(/node1/cluster.metric[drbd.sync_pct])*(count(/node1/cluster.metric[ts],90s)>0)+100*(1-(count(/node1/cluster.metric[ts],90s)>0)),last(/node2/cluster.metric[drbd.sync_pct])*(count(/node2/cluster.metric[ts],90s)>0)+100*(1-(count(/node2/cluster.metric[ts],90s)>0)))'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Ruch przez sąsiada'
+          type: CALCULATED
+          key: klaster.uplink
+          delay: 15s
+          history: 90d
+          params: 'max(last(/node1/cluster.metric[rstp.backup_active])*(count(/node1/cluster.metric[ts],90s)>0),last(/node2/cluster.metric[rstp.backup_active])*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: uplink'
+          tags:
+            - tag: component
+              value: klaster
+        - name: 'Węzeł z adresem VIP'
+          type: CALCULATED
+          key: klaster.vip
+          delay: 15s
+          history: 90d
+          params: '1*max(find(/node1/cluster.metric[pcmk.vip_node],,"eq","node1")*(count(/node1/cluster.metric[ts],90s)>0),find(/node2/cluster.metric[pcmk.vip_node],,"eq","node1")*(count(/node2/cluster.metric[ts],90s)>0))+2*max(find(/node1/cluster.metric[pcmk.vip_node],,"eq","node2")*(count(/node1/cluster.metric[ts],90s)>0),find(/node2/cluster.metric[pcmk.vip_node],,"eq","node2")*(count(/node2/cluster.metric[ts],90s)>0))'
+          valuemap:
+            name: 'Lab: węzeł'
+          tags:
+            - tag: component
+              value: klaster
+          triggers:
+            - expression: 'max(/klaster/klaster.vip,1m)=0'
+              name: 'Klaster: usługa nie działa na żadnym węźle (brak VIP)'
+              priority: DISASTER
+              description: |
+                Żaden węzeł nie ma adresu VIP — usługa niedostępna. `pcs status` na działającym węźle: czy DRBD jest
+                Promoted, czy DRBD_FS i ClusterVIP działają, czy nie ma nieudanych akcji lub braku kworum. Częsta
+                przyczyna po zmianach sieci: `netplan apply` usunął VIP — `pcs resource cleanup ClusterVIP`.
+              tags:
+                - tag: service
+                  value: usluga
+            - expression: 'min(/klaster/klaster.vip,1m)=3'
+              name: 'Klaster: węzły widzą różne położenie VIP (rozbieżny widok klastra)'
+              priority: HIGH
+              description: |
+                Węzły od minuty widzą adres VIP w różnych miejscach — możliwy podział klastra albo VIP na dwóch
+                węzłach. `ip -br addr show br0` na obu węzłach, `crm_mon -1`, `corosync-quorumtool -s`.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - name: 'VIP odpowiada na ping'
+          type: CALCULATED
+          key: klaster.vip_ping
+          delay: 15s
+          history: 90d
+          params: last(/vip/icmpping)
+          valuemap:
+            name: 'Lab: ping'
+          tags:
+            - tag: component
+              value: klaster
+      valuemaps:
+        - name: 'Lab: kworum'
+          mappings:
+            - value: '1'
+              newvalue: Jest
+            - value: '0'
+              newvalue: BRAK
+        - name: 'Lab: ping'
+          mappings:
+            - value: '0'
+              newvalue: 'BRAK ODPOWIEDZI'
+            - value: '1'
+              newvalue: Odpowiada
+        - name: 'Lab: połączenie'
+          mappings:
+            - value: '1'
+              newvalue: Połączone
+            - value: '0'
+              newvalue: ZERWANE
+        - name: 'Lab: replikacja'
+          mappings:
+            - value: '1'
+              newvalue: Spójna
+            - value: '0'
+              newvalue: NIESPÓJNA
+        - name: 'Lab: uplink'
+          mappings:
+            - value: '0'
+              newvalue: 'Własny (eno1)'
+            - value: '1'
+              newvalue: 'PRZEZ SĄSIADA'
+        - name: 'Lab: węzeł'
+          mappings:
+            - value: '0'
+              newvalue: BRAK
+            - value: '1'
+              newvalue: node1
+            - value: '2'
+              newvalue: node2
+            - value: '3'
+              newvalue: 'OBA — rozbieżność'
+        - name: 'Lab: włączony'
+          mappings:
+            - value: '1'
+              newvalue: Włączony
+            - value: '0'
+              newvalue: WYŁĄCZONY
+        - name: 'Lab: z dwóch'
+          mappings:
+            - value: '0'
+              newvalue: '0 z 2'
+            - value: '1'
+              newvalue: '1 z 2'
+            - value: '2'
+              newvalue: '2 z 2'
+    - host: node1
+      name: node1
+      templates:
+        - name: 'STONITH cluster node'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.10
+          interface_ref: if1
+      macros:
+        - macro: '{$NET.IF.IFNAME.NOT_MATCHES}'
+          value: '(^Software Loopback Interface|^NULL[0-9.]*$|^[Ll]o[0-9.]*$|^[Ss]ystem$|^Nu[0-9.]*$|^veth[0-9A-z]+$|docker[0-9]+|br-[a-z0-9]{12})|^ovs-system$|^virbr[0-9]+$'
+    - host: node2
+      name: node2
+      templates:
+        - name: 'STONITH cluster node'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.11
+          interface_ref: if1
+      macros:
+        - macro: '{$NET.IF.IFNAME.NOT_MATCHES}'
+          value: '(^Software Loopback Interface|^NULL[0-9.]*$|^[Ll]o[0-9.]*$|^[Ss]ystem$|^Nu[0-9.]*$|^veth[0-9A-z]+$|docker[0-9]+|br-[a-z0-9]{12})|^ovs-system$|^virbr[0-9]+$'
+    - host: qdevice
+      name: 'QDevice (Raspberry Pi)'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.12
+          interface_ref: if1
+      items:
+        - name: 'QNetd: port 5403 dostępny'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,5403]'
+          delay: 30s
+          valuemap:
+            name: 'QNetd: port'
+          interface_ref: if1
+          tags:
+            - tag: component
+              value: qdevice
+          triggers:
+            - expression: 'max(/qdevice/net.tcp.service[tcp,,5403],1m)=0'
+              name: 'QNetd: port 5403 niedostępny od minuty'
+              priority: AVERAGE
+              description: |
+                Serwer Zabbix nie łączy się z QNetd na Raspberry Pi. Sprawdź zasilanie i sieć Pi; usługa
+                `corosync-qnetd` na Pi (dane logowania do Pi nie są znane — może być potrzebny reset przez kartę SD).
+              tags:
+                - tag: component
+                  value: qdevice
+      tags:
+        - tag: component
+          value: qdevice
+      valuemaps:
+        - name: 'QNetd: port'
+          mappings:
+            - value: '1'
+              newvalue: Otwarty
+            - value: '0'
+              newvalue: ZAMKNIĘTY
+    - host: router
+      name: 'Router ER605'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.1
+          interface_ref: if1
+      tags:
+        - tag: component
+          value: network
+    - host: switch
+      name: 'Przełącznik Cisco'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.3
+          interface_ref: if1
+      tags:
+        - tag: component
+          value: network
+    - host: vip
+      name: 'VIP usługi'
+      groups:
+        - name: 'Lab STONITH'
+      interfaces:
+        - ip: 192.168.0.50
+          interface_ref: if1
+      items:
+        - name: 'NAS: restic REST (HTTP 8000)'
+          type: SIMPLE
+          key: 'net.tcp.service[http,,8000]'
+          delay: 30s
+          status: DISABLED
+          valuemap:
+            name: 'Usługa: port'
+          interface_ref: if1
+          tags:
+            - tag: service
+              value: nas
+          triggers:
+            - expression: 'max(/vip/net.tcp.service[http,,8000],1m)=0'
+              name: 'NAS: serwer kopii restic niedostępny od minuty'
+              priority: HIGH
+              description: |
+                Serwer kopii restic na VIP:8000 nie odpowiada. `pcs status` (zasób nas_restic),
+                `journalctl -u restic-rest` na węźle z VIP.
+              tags:
+                - tag: service
+                  value: usluga
+        - name: 'NAS: Samba (TCP 445)'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,445]'
+          delay: 30s
+          status: DISABLED
+          valuemap:
+            name: 'Usługa: port'
+          interface_ref: if1
+          tags:
+            - tag: service
+              value: nas
+          triggers:
+            - expression: 'max(/vip/net.tcp.service[tcp,,445],1m)=0'
+              name: 'NAS: Samba niedostępna od minuty'
+              priority: HIGH
+              description: 'Port SMB na VIP nie odpowiada. `pcs status` (zasób nas_samba), `systemctl status smbd` na węźle z VIP.'
+              tags:
+                - tag: service
+                  value: usluga
+        - name: 'NAS: NFS (TCP 2049)'
+          type: SIMPLE
+          key: 'net.tcp.service[tcp,,2049]'
+          delay: 30s
+          status: DISABLED
+          valuemap:
+            name: 'Usługa: port'
+          interface_ref: if1
+          tags:
+            - tag: service
+              value: nas
+          triggers:
+            - expression: 'max(/vip/net.tcp.service[tcp,,2049],1m)=0'
+              name: 'NAS: NFS niedostępny od minuty'
+              priority: HIGH
+              description: |
+                Port NFS na VIP nie odpowiada. `pcs status` (grupa g_nas), `showmount -e 192.168.0.50`,
+                `journalctl -u nfs-server` na węźle z VIP.
+              tags:
+                - tag: service
+                  value: usluga
+      tags:
+        - tag: service
+          value: usluga
+      valuemaps:
+        - name: 'Usługa: port'
+          mappings:
+            - value: '1'
+              newvalue: Odpowiada
+            - value: '0'
+              newvalue: 'NIE ODPOWIADA'
+  triggers:
+    - expression: 'last(/node1/vfs.file.contents[/proc/sys/kernel/osrelease])<>last(/node2/vfs.file.contents[/proc/sys/kernel/osrelease])'
+      name: 'Klaster: węzły mają różne wersje jądra'
+      priority: INFO
+      description: |
+        Węzły pracują na różnych jądrach (zwykle jeden nie został zrestartowany po aktualizacji —
+        `/var/run/reboot-required`). Restart kontrolowany: `pcs node standby nodeN` → `reboot` →
+        `pcs node unstandby nodeN`.
+      tags:
+        - tag: component
+          value: system
+    - expression: 'last(/node1/vfs.file.regexp[/proc/drbd,"^version: ([^ ]+)",,,,\1])<>last(/node2/vfs.file.regexp[/proc/drbd,"^version: ([^ ]+)",,,,\1])'
+      name: 'Klaster: węzły mają różne wersje modułu DRBD'
+      priority: AVERAGE
+      description: |
+        Różne wersje modułu DRBD mogą nie współpracować przy replikacji. Wyrównaj jądra/moduły (restart
+        kontrolowany węzła ze starszą wersją).
+      tags:
+        - tag: component
+          value: drbd

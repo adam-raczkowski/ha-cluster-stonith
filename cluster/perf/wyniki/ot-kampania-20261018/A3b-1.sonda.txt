@@ -1,0 +1,6 @@
+seria 20261018-153852: urzadzen 100, interwal 1.0, qos 1, bufor 600, broker 192.168.0.50:1883, temat zaklad
+wygenerowane pomiary: 19392, potwierdzone: 19392, odrzucone przez urządzenia: 0
+w bazie: 19392, utracone potwierdzone (RPO): 0, dostarczone bez potwierdzenia: 0
+powtórzenia: 0 (pomiarów z powtórzeniami: 0)
+najdłuższa przerwa potwierdzeń: 6.881 s, zapisu w bazie (RTO): 6.977 s
+największe opóźnienie zapisu: 7.627 s, opróżnianie zaległości po przerwie: 1.089 s

@@ -1,0 +1,43 @@
+\begin{abstracts}
+  \AbstractPL
+  Celem pracy był projekt, budowa i~weryfikacja dwuwęzłowego klastra wysokiej dostępności
+  z~autorskim, sprzętowym mechanizmem ogradzania (STONITH). Klaster bez zasobów współdzielonych
+  zbudowano na dwóch komputerach Dell OptiPlex z~systemem Ubuntu Server 26.04 LTS. Pacemaker
+  i~Corosync z~arbitrem QDevice zarządzają usługami, a~DRBD w~protokole~C synchronicznie
+  replikuje dane po bezpośrednim łączu 2,5\,GbE. Urządzenie ogradzające na mikrokontrolerze
+  ESP32 z~modułem Ethernet W5500 zwiera przekaźnikami styki przycisków zasilania węzłów,
+  a~Pacemaker steruje nim przez agenta \kod{fence_esp32}. Na klastrze działa symulowana
+  instalacja przemysłowa (broker MQTT, historian w~PostgreSQL), a~Zabbix wysyła alarmy e-mail.
+  Klaster sprawdzono w~dziesięciu scenariuszach awarii i~w~21 przebiegach ze zdarzeniem przy
+  10--1000 urządzeniach. Przełączenie kontrolowane przerywa usługę na ok.~7\,s bez utraty
+  danych, a~awaria lub izolacja węzła na 22,9--29\,s, z~czego ok.~11\,s zajmuje ogrodzenie. Nie
+  wystąpiło rozdzielenie klastra (ang.~\emph{split-brain}), a~replikacja nie straciła żadnego
+  bloku. Bez działającego urządzenia klaster czekał z~przejęciem usługi aż do ogrodzenia
+  (251,2\,s). Przy awarii węzła ginie do 34 pomiarów potwierdzonych przez broker, ale
+  niezapisanych jeszcze w~bazie. Przejęcie usługi dla 1000 urządzeń obciążyło procesor węzła
+  najwyżej w~69\,\%. Do ogradzania komputerów bez kontrolera BMC wystarczyło urządzenie
+  z~częściami za 173,68\,zł.
+
+  \medskip\noindent\textbf{Słowa kluczowe:} \stSlowaKluczowe
+
+  \AbstractENG
+  The thesis aimed to design, build and verify a~two-node high-availability cluster
+  with a~custom hardware fencing (STONITH) mechanism. The shared-nothing cluster runs on two
+  Dell OptiPlex computers with Ubuntu Server 26.04 LTS. Pacemaker and Corosync with a~QDevice
+  arbiter manage the services, and DRBD in protocol~C replicates data synchronously over
+  a~direct 2.5\,GbE link. The fencing device, an ESP32 microcontroller with a~W5500 Ethernet
+  module, closes the power-button contacts of the nodes with relays; Pacemaker controls it
+  through the \kod{fence_esp32} agent. The cluster runs a~simulated industrial service (an MQTT
+  broker and a~PostgreSQL historian), and Zabbix sends e-mail alerts. The
+  cluster was tested in ten failure scenarios and in 21 runs with injected events, using 10 to
+  1000 simulated devices. A~controlled switchover interrupts the service for about 7\,s with no
+  data loss; a~node failure or isolation for 22.9--29\,s, of which fencing takes about 11\,s. No
+  split-brain occurred and replication lost no data block. With the fencing device down, the
+  cluster did not take over the service until fencing succeeded (251.2\,s). A~node failure loses
+  up to 34 measurements that the broker had acknowledged but the database had not yet stored.
+  Taking over the service for 1000 devices loaded the node CPU to at most 69\,\%. A~device with
+  parts costing PLN 173.68 sufficed to fence computers without a~baseboard management
+  controller.
+
+  \medskip\noindent\textbf{Keywords:} high-availability cluster, Pacemaker, DRBD, STONITH, ESP32
+\end{abstracts}

@@ -1,0 +1,108 @@
+<pacemaker-result api-version="2.38" request="crm_mon -1 --output-as=xml">
+  <summary>
+    <stack type="corosync" pacemakerd-state="running"/>
+    <current_dc present="true" version="3.0.1-3.0.1" name="node1" id="1" with_quorum="true" mixed_version="false"/>
+    <last_update time="Sun Oct  4 10:58:03 2026" origin="node2"/>
+    <last_change time="Sun Oct  4 10:51:20 2026" user="root" client="root" origin="node2"/>
+    <nodes_configured number="2"/>
+    <resources_configured number="8" disabled="0" blocked="0"/>
+    <cluster_options stonith-enabled="true" symmetric-cluster="true" no-quorum-policy="stop" maintenance-mode="false" stop-all-resources="false" stonith-timeout-ms="60000" priority-fencing-delay-ms="0"/>
+  </summary>
+  <nodes>
+    <node name="node1" id="1" online="true" standby="false" standby_onfail="false" maintenance="false" pending="false" unclean="false" health="green" feature_set="3.20.1" shutdown="false" expected_up="true" is_dc="true" resources_running="3" type="member"/>
+    <node name="node2" id="2" online="true" standby="false" standby_onfail="false" maintenance="false" pending="false" unclean="false" health="green" feature_set="3.20.1" shutdown="false" expected_up="true" is_dc="false" resources_running="5" type="member"/>
+  </nodes>
+  <resources>
+    <clone id="DRBD_r0-clone" multi_state="true" unique="false" maintenance="false" managed="true" disabled="false" failed="false" failure_ignored="false">
+      <resource id="DRBD_r0" resource_agent="ocf:linbit:drbd" role="Promoted" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+        <node name="node2" id="2" cached="true"/>
+      </resource>
+      <resource id="DRBD_r0" resource_agent="ocf:linbit:drbd" role="Unpromoted" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+        <node name="node1" id="1" cached="true"/>
+      </resource>
+    </clone>
+    <resource id="DRBD_FS" resource_agent="ocf:heartbeat:Filesystem" role="Started" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+      <node name="node2" id="2" cached="true"/>
+    </resource>
+    <resource id="ClusterVIP" resource_agent="ocf:heartbeat:IPaddr2" role="Started" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+      <node name="node2" id="2" cached="true"/>
+    </resource>
+    <resource id="fence_node1" resource_agent="stonith:fence_esp32" role="Started" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+      <node name="node2" id="2" cached="true"/>
+    </resource>
+    <resource id="fence_node2" resource_agent="stonith:fence_esp32" role="Started" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+      <node name="node1" id="1" cached="true"/>
+    </resource>
+    <clone id="ping_lan-clone" multi_state="false" unique="false" maintenance="false" managed="true" disabled="false" failed="false" failure_ignored="false">
+      <resource id="ping_lan" resource_agent="ocf:pacemaker:ping" role="Started" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+        <node name="node2" id="2" cached="true"/>
+      </resource>
+      <resource id="ping_lan" resource_agent="ocf:pacemaker:ping" role="Started" active="true" orphaned="false" blocked="false" maintenance="false" managed="true" failed="false" failure_ignored="false" nodes_running_on="1">
+        <node name="node1" id="1" cached="true"/>
+      </resource>
+    </clone>
+  </resources>
+  <node_attributes>
+    <node name="node1">
+      <attribute name="master-DRBD_r0" value="10000"/>
+      <attribute name="pingd" value="2000" expected="2000"/>
+    </node>
+    <node name="node2">
+      <attribute name="master-DRBD_r0" value="10000"/>
+      <attribute name="pingd" value="2000" expected="2000"/>
+    </node>
+  </node_attributes>
+  <node_history>
+    <node name="node2">
+      <resource_history id="ClusterVIP" orphan="false" migration-threshold="1000000">
+        <operation_history call="113" task="start" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:21:27 2026" exec-time="96ms" queue-time="0ms"/>
+        <operation_history call="114" task="monitor" rc="0" rc_text="OK" interval="20000ms" last-rc-change="Sat Oct  3 13:21:27 2026" exec-time="53ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="DRBD_r0" orphan="false" migration-threshold="1000000">
+        <operation_history call="91" task="probe" rc="8" rc_text="Promoted" last-rc-change="Sat Oct  3 13:15:10 2026" exec-time="55ms" queue-time="0ms"/>
+        <operation_history call="91" task="probe" rc="8" rc_text="Promoted" last-rc-change="Sat Oct  3 13:15:10 2026" exec-time="55ms" queue-time="0ms"/>
+        <operation_history call="102" task="monitor" rc="8" rc_text="Promoted" interval="29000ms" last-rc-change="Sat Oct  3 13:21:25 2026" exec-time="90ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="fence_node1" orphan="false" migration-threshold="1000000">
+        <operation_history call="117" task="start" rc="0" rc_text="OK" last-rc-change="Sun Oct  4 10:51:19 2026" exec-time="115ms" queue-time="0ms"/>
+        <operation_history call="118" task="monitor" rc="0" rc_text="OK" interval="60000ms" last-rc-change="Sun Oct  4 10:51:20 2026" exec-time="116ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="ping_lan" orphan="false" migration-threshold="1000000">
+        <operation_history call="42" task="start" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:02:32 2026" exec-time="4086ms" queue-time="0ms"/>
+        <operation_history call="106" task="monitor" rc="0" rc_text="OK" interval="10000ms" last-rc-change="Sat Oct  3 13:21:25 2026" exec-time="2115ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="DRBD_FS" orphan="false" migration-threshold="1000000">
+        <operation_history call="69" task="start" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:11:48 2026" exec-time="102ms" queue-time="0ms"/>
+        <operation_history call="103" task="monitor" rc="0" rc_text="OK" interval="20000ms" last-rc-change="Sat Oct  3 13:21:25 2026" exec-time="100ms" queue-time="0ms"/>
+      </resource_history>
+    </node>
+    <node name="node1">
+      <resource_history id="ping_lan" orphan="false" migration-threshold="1000000">
+        <operation_history call="124" task="start" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:14:56 2026" exec-time="2077ms" queue-time="0ms"/>
+        <operation_history call="139" task="monitor" rc="0" rc_text="OK" interval="10000ms" last-rc-change="Sat Oct  3 13:21:25 2026" exec-time="2055ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="DRBD_r0" orphan="false" migration-threshold="1000000">
+        <operation_history call="125" task="start" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:14:56 2026" exec-time="655ms" queue-time="0ms"/>
+        <operation_history call="137" task="monitor" rc="0" rc_text="OK" interval="31000ms" last-rc-change="Sat Oct  3 13:21:25 2026" exec-time="57ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="DRBD_FS" orphan="false" migration-threshold="1000000">
+        <operation_history call="118" task="stop" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:10:10 2026" exec-time="156ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="ClusterVIP" orphan="false" migration-threshold="1000000">
+        <operation_history call="111" task="stop" rc="0" rc_text="OK" last-rc-change="Sat Oct  3 13:10:10 2026" exec-time="87ms" queue-time="0ms"/>
+      </resource_history>
+      <resource_history id="fence_node2" orphan="false" migration-threshold="1000000">
+        <operation_history call="142" task="start" rc="0" rc_text="OK" last-rc-change="Sun Oct  4 10:51:21 2026" exec-time="129ms" queue-time="0ms"/>
+        <operation_history call="143" task="monitor" rc="0" rc_text="OK" interval="60000ms" last-rc-change="Sun Oct  4 10:51:21 2026" exec-time="127ms" queue-time="0ms"/>
+      </resource_history>
+    </node>
+  </node_history>
+  <fence_history>
+    <fence_event action="off" target="node2" client="stonith_admin.40893" origin="node1" status="success" delegate="node1" completed="2026-10-02 23:51:49.191680 +02:00"/>
+  </fence_history>
+  <bans>
+    <ban id="location-fence_node2-node2--INFINITY" resource="fence_node2" node="node2" weight="-1000000" promoted-only="false" master_only="false"/>
+    <ban id="location-fence_node1-node1--INFINITY" resource="fence_node1" node="node1" weight="-1000000" promoted-only="false" master_only="false"/>
+  </bans>
+  <status code="0" message="OK"/>
+</pacemaker-result>

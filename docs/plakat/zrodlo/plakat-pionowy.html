@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Plakat pracy inżynierskiej (pionowy)</title>
+<style>
+@page { size: 420mm 297mm; margin: 0; }
+:root {
+  --navy: #0B1C38;
+  --navy2: #13305C;
+  --ink: #14213A;
+  --muted: #4A5568;
+  --line: #D5DCE6;
+  --bg: #E8ECF2;
+  --card: #FFFFFF;
+  --green: #2E7D32;
+  --red: #C62828;
+  --orange: #F5A623;
+  --blue: #1565C0;
+  --sky: #4FA9DE;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1587px; height: 1123px; overflow: hidden; }
+body {
+  font-family: "Inter", "DejaVu Sans", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  display: grid;
+  grid-template-rows: 104px 1fr 40px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+header {
+  background: linear-gradient(100deg, var(--navy) 0%, var(--navy2) 100%);
+  color: #fff;
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  gap: 5px;
+}
+header h1 { font-size: 34px; font-weight: 800; letter-spacing: -0.4px; line-height: 1.05; }
+header .sub { font-size: 16px; font-weight: 600; color: #8FD0F5; }
+header .who { font-size: 14px; font-weight: 500; color: #C3CEDF; }
+footer {
+  background: var(--navy); color: #E6ECF5;
+  display: flex; align-items: center; justify-content: center; gap: 28px;
+  font-size: 15px; font-weight: 600;
+}
+footer span.dim { color: #93A3BC; font-weight: 500; }
+
+main {
+  padding: 13px 20px;
+  display: grid;
+  grid-template-columns: 384px 1fr;
+  gap: 13px;
+  min-height: 0;
+}
+.col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+.card {
+  background: var(--card);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 13px 15px 14px;
+  box-shadow: 0 1px 2px rgba(16,33,63,.06);
+}
+h2 {
+  font-size: 19px; font-weight: 800; letter-spacing: -0.2px;
+  display: flex; align-items: center; gap: 9px; margin-bottom: 9px;
+}
+h2::before {
+  content: ""; width: 5px; height: 19px; border-radius: 2px; background: var(--blue);
+}
+h2.red::before { background: var(--red); }
+h2.green::before { background: var(--green); }
+p { font-size: 14px; line-height: 1.45; }
+.muted { color: var(--muted); }
+
+/* założenia */
+.zal { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.zal .card { padding: 11px 13px 12px; border-left: 5px solid var(--green); }
+.zal .card:nth-child(2), .zal .card:nth-child(3) { border-left-color: var(--red); }
+.zal .num { font-size: 25px; font-weight: 800; color: var(--green); line-height: 1; }
+.zal .card:nth-child(2) .num, .zal .card:nth-child(3) .num { color: var(--red); }
+.zal .t { font-size: 13.5px; font-weight: 700; margin: 5px 0 4px; }
+.zal .d { font-size: 12.3px; line-height: 1.38; color: #2D3748; }
+
+table.stos { width: 100%; border-collapse: collapse; font-size: 12.6px; line-height: 1.3; }
+table.stos th { text-align: left; font-weight: 700; color: var(--muted); padding: 3px 9px 3px 0; vertical-align: top; white-space: nowrap; width: 1%; }
+table.stos td { padding: 3px 0; vertical-align: top; }
+table.stos tr + tr th, table.stos tr + tr td { border-top: 1px solid #EDF0F4; }
+ul.stos { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+ul.stos li { font-size: 13.3px; line-height: 1.35; padding-left: 15px; position: relative; }
+ul.stos li::before {
+  content: ""; position: absolute; left: 0; top: 7px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--blue);
+}
+ul.stos b { font-weight: 700; }
+
+/* prawa część */
+.right { display: grid; grid-template-rows: auto 1fr; gap: 12px; min-height: 0; }
+.top { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.bottom { display: grid; grid-template-columns: 1fr 318px; gap: 12px; min-height: 0; }
+.arch img { display: block; width: 100%; border-radius: 6px; }
+
+/* STONITH */
+.flow { display: flex; flex-direction: column; align-items: center; gap: 0; }
+.box {
+  border: 1.5px solid #9AA8BC; border-radius: 7px; background: #F7F9FC;
+  padding: 3px 8px; text-align: center; font-size: 12.3px; font-weight: 700; width: 100%;
+}
+.box small { display: block; font-weight: 500; font-size: 10.8px; color: var(--muted); }
+.box.esp { border-color: var(--red); background: #FDEEEE; color: var(--red); }
+.box.esp small { color: #8A3B3B; }
+.box.rel { border-color: var(--blue); background: #EAF2FC; }
+.arrow { font-size: 11px; font-weight: 600; color: var(--muted); display: flex; align-items: center; height: 19px; position: relative; width: 100%; padding-left: calc(50% + 8px); }
+.arrow::before { content: ""; position: absolute; left: calc(50% - 1px); top: 0; width: 2px; height: 100%; background: #9AA8BC; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.pulse { margin-top: 7px; }
+.pulse .cap { font-size: 12px; font-weight: 700; margin-bottom: 2px; }
+.pulse .cap span { font-weight: 500; color: var(--muted); }
+.facts { margin-top: 4px; display: flex; flex-direction: column; gap: 4px; }
+.facts div { font-size: 11.8px; line-height: 1.32; }
+.facts b { font-weight: 700; }
+
+/* wyniki */
+.wyniki { display: grid; grid-template-rows: auto auto auto; gap: 0; min-height: 0; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.chart img { display: block; height: 236px; width: auto; max-width: 100%; margin: 0 auto; }
+.chart .ttl { font-size: 14.5px; font-weight: 800; margin-bottom: 4px; }
+.chart .ttl span { color: var(--muted); font-weight: 600; font-size: 12.5px; }
+.chart p { font-size: 12.6px; line-height: 1.38; color: #2D3748; margin-top: 4px; }
+.liczby {
+  margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px;
+  display: grid; grid-template-columns: 250px 1fr 1fr 1fr; gap: 12px; align-items: center;
+}
+.liczby .opis { font-size: 12.5px; line-height: 1.38; color: #2D3748; }
+.liczby .opis b { display: block; font-size: 14.5px; color: var(--ink); margin-bottom: 2px; }
+.tile { text-align: center; }
+.tile .v { font-size: 36px; font-weight: 800; color: var(--blue); letter-spacing: -0.5px; line-height: 1.05; }
+.tile.ok .v { color: var(--green); }
+.tile .l { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+
+/* --- wersja pionowa --- */
+@page { size: 297mm 420mm; margin: 0; }
+html, body { width: 1123px; height: 1587px; }
+body { grid-template-rows: 118px 1fr 40px; }
+header h1 { font-size: 31px; }
+main { grid-template-columns: 1fr; grid-template-rows: auto auto auto 1fr; gap: 12px; padding: 13px 20px; }
+.row1 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.row1 p { font-size: 14.6px; line-height: 1.5; }
+.zal { grid-template-columns: repeat(4, 1fr); }
+.top { grid-template-columns: 1fr; }
+.bottom { grid-template-columns: 1fr 300px; }
+.liczby { grid-template-columns: 1fr 1fr 1fr; row-gap: 6px; }
+.liczby .opis { grid-column: 1 / -1; }
+.liczby .opis b { display: inline; margin-right: 6px; }
+.tile .v { font-size: 33px; }
+.chart img { height: 178px; }
+.row1 p { font-size: 14px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Projekt i wdrożenie dwuwęzłowego klastra wysokiej dostępności</h1>
+  <div class="sub">z autorskim sprzętowym mechanizmem STONITH na ESP32</div>
+  <div class="who">Adam Raczkowski | Politechnika Wrocławska | Informatyka Techniczna | Systemy i Sieci Komputerowe</div>
+</header>
+
+<main>
+  <div class="row1">
+    <section class="card">
+      <h2>Cel pracy</h2>
+      <p>Projekt, budowa i testy poprawności klastra HA, w którym niesprawny węzeł jest odcinany od zasobów współdzielonych przez własne urządzenie STONITH na ESP32. Na klastrze działa symulowana instalacja przemysłowa (OT): broker MQTT i historian PostgreSQL zapisujący pomiary ze sterowników.</p>
+      <p class="muted" style="margin-top:10px">Zakres pracy obejmuje analizę wymagań i dostępnych rozwiązań, budowę klastra i urządzenia STONITH, skrypty i konfigurację, testy odporności na awarie, testy wydajnościowe oraz dokumentację.</p>
+    </section>
+    <section class="card">
+      <h2>Stos programowy</h2>
+      <table class="stos">
+        <tr><th>System</th><td>Ubuntu Server 26.04 LTS</td></tr>
+        <tr><th>Klaster</th><td>Pacemaker 3.0.1, Corosync 3.1.9, QDevice</td></tr>
+        <tr><th>Replikacja</th><td>DRBD 8.4, protokół C</td></tr>
+        <tr><th>Usługa OT</th><td>Mosquitto 2.0, PostgreSQL 18, kolektor</td></tr>
+        <tr><th>Przełączenie</th><td>DRBD, system plików, usługa OT, VIP</td></tr>
+        <tr><th>Monitoring</th><td>Zabbix 7.4, alarmy e-mail</td></tr>
+        <tr><th>Sieć</th><td>Open vSwitch z RSTP, WireGuard</td></tr>
+        <tr><th>ESP32</th><td>arduino-esp32 3.3, agent <i>fence_esp32</i></td></tr>
+      </table>
+    </section>
+  </div>
+  <section>
+      <h2 class="green">Założenia pracy</h2>
+      <div class="zal">
+        <div class="card">
+          <div class="num">01</div>
+          <div class="t">Architektura</div>
+          <div class="d">Dwa węzły fizyczne (Dell OptiPlex), replikacja DRBD po kablu 2,5 GbE, arbiter kworum QDevice na Raspberry Pi.</div>
+        </div>
+        <div class="card">
+          <div class="num">02</div>
+          <div class="t">STONITH na ESP32</div>
+          <div class="d">Moduł z API HTTP zwiera przekaźnikiem styk przycisku zasilania węzła. Pacemaker steruje nim przez agenta <i>fence_esp32</i>.</div>
+        </div>
+        <div class="card">
+          <div class="num">03</div>
+          <div class="t">Powiadomienia</div>
+          <div class="d">Awarie węzłów i usługi zgłasza Zabbix 7.4 alarmami e-mail. Dostępność usługi liczy SLA z celem 99,9%.</div>
+        </div>
+        <div class="card">
+          <div class="num">04</div>
+          <div class="t">Testy i walidacja</div>
+          <div class="d">10 scenariuszy (zaplanowane przełączenie, awarie sieci, jądra, aplikacji i zasilania) oraz 21 przebiegów z usługą OT z pomiarem przerwy, utraconych pomiarów i obciążenia.</div>
+        </div>
+      </div>
+    </section>
+  <div class="top">
+      <section class="card arch">
+        <h2>Architektura sieci</h2>
+        <img src="schemat-logiczny.png" alt="Schemat logiczny laboratorium">
+      </section>
+
+
+    </div>
+  <div class="bottom">
+    <section class="card wyniki">
+      <h2 class="green">Wyniki testów</h2>
+      <div class="charts">
+        <div class="chart">
+          <div class="ttl">Przerwa usługi z urządzeniem STONITH i bez niego</div>
+          <img src="09-po-co-stonith.png" alt="Przerwa usługi z urządzeniem STONITH i bez niego">
+          <p>Z urządzeniem STONITH usługa wróciła po 22,9 s przy odcięciu węzła od sieci i po 24,4 s przy awarii jądra. Przy awarii jądra z wyłączonym ESP32 żadne ogrodzenie się nie udało, więc Pacemaker nie uruchomił usługi na drugim węźle. ESP32 włączono 139 s po awarii; ogrodzenie nastąpiło po wygaśnięciu błędu zasobu (2 min), razem 251,2 s.</p>
+        </div>
+        <div class="chart">
+          <div class="ttl">Obciążenie procesora węzła przejmującego <span>(1000 urządzeń OT)</span></div>
+          <img src="06-cpu-przejecie-w-czasie.png" alt="Obciążenie CPU węzła przejmującego usługę">
+          <p>Czas obliczeń procesora bez oczekiwania na dysk, pomiar co 1 s. Przy zaplanowanej zmianie węzła szczyt wynosi 47%. Przy awarii drugiego węzła węzeł przejmujący przez 22,4 s czeka na potwierdzenie ogrodzenia, a potem przy starcie usług i opróżnianiu buforów urządzeń dochodzi do 58%.</p>
+        </div>
+      </div>
+      <div class="liczby">
+        <div class="opis"><b>Test ciągły usługi OT</b>10 urządzeń, 1 pomiar/s każde, od 16.10 08:59 do 18.10.2026 13:36. Sonda porównała dziennik symulatora z bazą.</div>
+        <div class="tile"><div class="v">1 893 931</div><div class="l">pomiarów zapisanych</div></div>
+        <div class="tile ok"><div class="v">0</div><div class="l">utraconych pomiarów</div></div>
+        <div class="tile"><div class="v">52,6 h</div><div class="l">pracy bez ingerencji</div></div>
+      </div>
+    </section>
+    <section class="card">
+        <h2 class="red">Urządzenie STONITH</h2>
+        <div class="flow">
+          <div class="box">Pacemaker<small>agent fence_esp32</small></div>
+          <div class="arrow">HTTP + token</div>
+          <div class="box esp">ESP32 + W5500<small>192.168.0.20</small></div>
+          <div class="arrow">GPIO 25 / 26</div>
+          <div class="box rel">Dwa przekaźniki SRD-05VDC<small>styk NO-COM</small></div>
+          <div class="arrow">przewody K1 / K2</div>
+          <div class="pair">
+            <div class="box">PWR_SW<small>node1</small></div>
+            <div class="box">PWR_SW<small>node2</small></div>
+          </div>
+        </div>
+        <div class="pulse">
+          <div class="cap">Impulsy <span>(czas zwarcia styków)</span></div>
+          <svg viewBox="0 0 288 92" width="100%" aria-label="Czasy impulsów off, on, reboot">
+            <g font-family="Inter, sans-serif" font-size="10.5" font-weight="700" fill="#14213A">
+              <text x="0" y="17">off</text><text x="0" y="40">on</text><text x="0" y="63">reboot</text>
+            </g>
+            <g stroke="#D5DCE6" stroke-width="1">
+              <line x1="48" y1="4" x2="48" y2="72"/><line x1="105" y1="4" x2="105" y2="72"/>
+              <line x1="162" y1="4" x2="162" y2="72"/><line x1="219" y1="4" x2="219" y2="72"/>
+              <line x1="276" y1="4" x2="276" y2="72"/>
+            </g>
+            <rect x="48" y="7" width="114" height="13" rx="2" fill="#C62828"/>
+            <text x="105" y="17" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#fff">8 s</text>
+            <rect x="48" y="30" width="5.7" height="13" rx="1.5" fill="#2E7D32"/>
+            <text x="58" y="40" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#2E7D32">0,4 s</text>
+            <rect x="48" y="53" width="114" height="13" rx="2" fill="#C62828"/>
+            <text x="105" y="63" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#fff">8 s</text>
+            <line x1="162" y1="59.5" x2="233.3" y2="59.5" stroke="#9AA8BC" stroke-width="1.5" stroke-dasharray="3 3"/>
+            <text x="197.6" y="55" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" fill="#4A5568">przerwa 5 s</text>
+            <rect x="233.3" y="53" width="5.7" height="13" rx="1.5" fill="#2E7D32"/>
+            <g font-family="Inter, sans-serif" font-size="9.5" fill="#4A5568" text-anchor="middle">
+              <text x="48" y="86">0 s</text><text x="105" y="86">4 s</text><text x="162" y="86">8 s</text>
+              <text x="219" y="86">12 s</text><text x="276" y="86">16 s</text>
+            </g>
+          </svg>
+        </div>
+        <div class="facts">
+          <div>Po impulsie off agent wysyła 3 pingi co 1 s. Brak odpowiedzi potwierdza wyłączenie węzła, a całe ogrodzenie trwa ok. 11,2 s. Firmware nie pozwala zwierać styków dłużej niż 10 s.</div>
+        </div>
+      </section>
+    </div>
+</main>
+
+<footer>
+  <span>Promotor: prof. PWr, dr inż. Marcin Markowski</span>
+  <span class="dim">Wydział Informatyki i Telekomunikacji, 2026</span>
+</footer>
+</body>
+</html>

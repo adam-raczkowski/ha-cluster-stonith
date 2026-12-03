@@ -1,0 +1,7 @@
+2026-10-20 21:55:21 start C1: urządzeń 100, QoS 1, bufor 600
+2026-10-20 21:56:31 pełne tempo: 6000 100 0.122032
+2026-10-20 21:57:31 ZDARZENIE — wykonaj i utwórz ~/ot-kampania/C1.zdarzenie
+2026-10-20 21:59:53 zdarzenie zgłoszone
+2026-10-20 22:01:04 usługa i zaległości w normie: 6000 100 0.140865
+2026-10-20 22:01:05 symulator zatrzymany: koniec serii 20261020-215521: potwierdzone 33043, odrzucone 0, połączeń 200, zerwań 100
+2026-10-20 22:01:05 koniec C1

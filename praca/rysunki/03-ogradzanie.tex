@@ -1,0 +1,32 @@
+\begin{tikzpicture}[
+    el/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+               font=\scriptsize, text width=5.0cm, minimum height=0.8cm, inner sep=3pt, bezdziel},
+    zew/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+                font=\scriptsize, text width=3.3cm, inner sep=3pt, bezdziel},
+    krzyz/.style={fill=white, inner sep=0.5pt, text=cAlarm, font=\large\bfseries},
+  ]
+  \node[draw=black!70, thick, rounded corners=3pt, fill=cBgNode, minimum width=5.9cm,
+        minimum height=7.4cm] (w) at (0,-0.15) {};
+  \node[font=\small\bfseries, anchor=north] at (w.north) {węzeł klastra};
+  \node[el] (os)  at (0,2.45)  {system operacyjny, Pacemaker,\\demon SBD (gdy jest używany)};
+  \node[el] (wd)  at (0,1.1)   {\emph{watchdog} sprzętowy (np. \texttt{iTCO\_wdt}):\\reset, gdy nikt go nie odświeża};
+  \node[el] (bmc) at (0,-0.25) {kontroler zarządzania:\\BMC (IPMI, Redfish) albo Intel AMT};
+  \node[el] (pwr) at (0,-1.65)  {złącze przycisku zasilania\\na płycie głównej};
+  \node[el] (psu) at (0,-3.15) {zasilacz komputera};
+  \draw[->, thick, cGray] (os) -- node[opis, right] {odświeżanie} (wd);
+  \node[zew] (zbmc) at (-5.7,-0.25)
+    {sieć zarządzania\\\texttt{fence\_ipmilan}\\\texttt{fence\_amt\_ws}};
+  \node[zew, draw=cRelay, very thick, fill=cBgSt] (zesp) at (-5.7,-1.65)
+    {urządzenie STONITH\\\texttt{fence\_esp32}};
+  \node[zew] (zpdu) at (-5.7,-3.15)
+    {PDU albo gniazdo sterowane\\\texttt{fence\_apc\_snmp}\\\texttt{fence\_shelly}};
+  \draw[->, thick] (zbmc) -- (bmc);
+  \draw[->, thick, cRelay] (zesp) -- (pwr);
+  \draw[->, thick] (zpdu) -- (psu);
+  \node[zew] (zsbd) at (5.7,2.45)
+    {dysk współdzielony SBD\\(komunikaty)\\\texttt{fence\_sbd}};
+  \draw[<->, thick, cGray] (os) -- (zsbd);
+  \node[zew] (zsan) at (5.7,-0.9)
+    {macierz współdzielona:\\odcięcie dostępu do danych\\\texttt{fence\_scsi}\\\texttt{fence\_mpath}};
+  \draw[thick] (w.east |- zsan) -- node[krzyz] {$\times$} (zsan.west);
+\end{tikzpicture}

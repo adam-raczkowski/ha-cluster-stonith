@@ -1,0 +1,26 @@
+\begin{tikzpicture}[
+  et/.style={draw=black!75, thick, rounded corners=2pt, fill=white, align=center,
+             font=\scriptsize, text width=4.0cm, inner sep=4pt, minimum height=1.55cm,
+             bezdziel},
+  ]
+  \node[et, fill=cAlarm!10] (e1) at (-5.0,0)
+    {\textbf{1.} Zerwanie replikacji,\\np. awaria kabla bezpośredniego};
+  \node[et] (e2) at (0,0)
+    {\textbf{2.} Węzeł \texttt{Primary} wstrzymuje zapisy i~wywołuje handler
+     \texttt{fence-peer}:\\\kod{crm-fence-peer.sh --role=Promoted}};
+  \node[et, fill=cRelay!12] (e3) at (5.0,0)
+    {\textbf{3.} W~CIB powstaje ograniczenie: rola Promoted tylko na tym węźle;
+     zapisy zostają wznowione};
+  \node[et] (e4) at (5.0,-2.4)
+    {\textbf{4.} Powrót łącza,\\resynchronizacja danych};
+  \node[et] (e5) at (0,-2.4)
+    {\textbf{5.} Węzeł synchronizowany wywołuje handler \texttt{after-resync-target}:
+     \kod{crm-unfence-peer.sh}};
+  \node[et, fill=cDirect!14] (e6) at (-5.0,-2.4)
+    {\textbf{6.} Ograniczenie usunięte: oba węzły znów mogą przejąć rolę Promoted};
+  \draw[->, thick] (e1) -- (e2);
+  \draw[->, thick] (e2) -- (e3);
+  \draw[->, thick] (e3) -- (e4);
+  \draw[->, thick] (e4) -- (e5);
+  \draw[->, thick] (e5) -- (e6);
+\end{tikzpicture}

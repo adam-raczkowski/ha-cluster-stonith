@@ -1,0 +1,11 @@
+Local node ID 2, transport knet
+LINK ID 0 udp
+	addr	= 192.168.0.11
+	status:
+		nodeid:          1:	connected
+		nodeid:          2:	localhost
+LINK ID 1 udp
+	addr	= 10.10.10.2
+	status:
+		nodeid:          1:	connected
+		nodeid:          2:	localhost

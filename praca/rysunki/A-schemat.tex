@@ -1,0 +1,112 @@
+\begin{tikzpicture}[
+  font=\scriptsize,
+  sch/.style={line width=0.6pt},
+  blok/.style={draw=black, line width=0.8pt, fill=black!3},
+  nazwa/.style={font=\small\bfseries},
+  pinl/.style={anchor=west, inner sep=1.5pt},
+  pinp/.style={anchor=east, inner sep=1.5pt},
+  wezl/.style={circle, fill=black, inner sep=0pt, minimum size=3.2pt},
+  pics/masa/.style={code={
+    \draw[sch] (0,0) -- (0,-0.22);
+    \draw[sch] (-0.2,-0.22) -- (0.2,-0.22);
+    \draw[sch] (-0.12,-0.3) -- (0.12,-0.3);
+    \draw[sch] (-0.05,-0.38) -- (0.05,-0.38);}},
+  pics/zas/.style={code={
+    \draw[sch] (0,0) -- (0,0.22);
+    \draw[sch] (-0.2,0.22) -- (0.2,0.22);
+    \node[anchor=south, inner sep=1pt] at (0,0.22) {+5\,V};}},
+  pics/rez/.style={code={
+    \draw[sch, fill=white] (-0.11,0) rectangle (0.11,-0.62);}},
+  ]
+  \draw[blok] (0,-2.4) rectangle (3.0,6.6);
+  \node[anchor=south west, inner sep=1pt] at (0,6.6) {U1};
+  \node[nazwa, align=center] at (1.5,1.95) {ESP32\\[-1pt]\normalfont\scriptsize DevKit V1};
+  \foreach \y/\p in {5.6/GPIO23, 5.0/GPIO19, 4.4/GPIO18, 3.8/GPIO5, 3.2/GPIO4,
+                     0.8/GPIO25, -0.8/GPIO26}
+    \node[pinp] at (3.0,\y) {\p};
+  \node[pinl] at (0,5.6) {VIN};
+  \node[pinl] at (0,-1.6) {GND};
+  \draw[sch] (1.5,-2.4) -- (1.5,-2.75);
+  \node[anchor=north, inner sep=1pt] at (1.5,-2.75) {J1 micro-USB, 5\,V};
+  \draw[sch] (0,5.6) -- (-0.7,5.6) -- (-0.7,6.0);
+  \pic at (-0.7,6.0) {zas};
+  \draw[sch] (0,-1.6) -- (-0.7,-1.6);
+  \pic at (-0.7,-1.6) {masa};
+
+  \draw[blok] (6.6,2.6) rectangle (9.4,6.6);
+  \node[anchor=south west, inner sep=1pt] at (6.6,6.6) {U2};
+  \node[nazwa, align=center] at (8.55,4.4) {W5500\\[-1pt]\normalfont\scriptsize Ethernet};
+  \foreach \y/\p in {5.6/MOSI, 5.0/MISO, 4.4/SCLK, 3.8/SCS, 3.2/RST} {
+    \node[pinl] at (6.6,\y) {\p};
+  }
+  \foreach \y in {5.6, 5.0, 4.4, 3.8, 3.2} \draw[sch] (3.0,\y) -- (6.6,\y);
+  \node[anchor=south, inner sep=2pt] at (4.8,5.6) {SPI};
+  \node[anchor=north, inner sep=1.5pt] at (8.55,6.6) {5V};
+  \node[anchor=south, inner sep=1.5pt] at (8.55,2.6) {GND};
+  \draw[sch] (8.55,2.6) -- (8.55,2.35);
+  \pic at (8.55,2.35) {masa};
+  \draw[sch, -{Stealth[length=1.6mm]}] (9.4,4.4) -- (10.25,4.4);
+  \node[anchor=west, inner sep=1.5pt] at (10.25,4.4) {RJ45, LAN};
+  \draw[sch] (8.55,6.6) -- (8.55,7.6);
+  \pic at (8.55,7.6) {zas};
+  \draw[sch] (8.55,7.15) -- (12.3,7.15);
+  \node[wezl] at (8.55,7.15) {};
+  \node[wezl] at (10.7,7.15) {};
+  \draw[sch] (10.7,7.15) -- (10.7,6.7);
+  \draw[sch, fill=white] (10.48,6.7) rectangle (10.92,6.6);
+  \draw[sch, fill=black] (10.48,6.48) rectangle (10.92,6.38);
+  \node[inner sep=0pt] at (10.38,6.85) {\tiny$+$};
+  \draw[sch] (10.7,6.38) -- (10.7,6.0);
+  \pic at (10.7,6.0) {masa};
+  \node[anchor=west, align=left, inner sep=1pt] at (10.95,6.55) {C1\\470\,$\mu$F};
+  \draw[sch] (12.3,7.15) -- (12.3,6.7);
+  \draw[sch, line width=1.1pt] (12.08,6.66) -- (12.52,6.66);
+  \draw[sch, line width=1.1pt] (12.08,6.5) -- (12.52,6.5);
+  \draw[sch] (12.3,6.5) -- (12.3,6.0);
+  \pic at (12.3,6.0) {masa};
+  \node[anchor=west, align=left, inner sep=1pt] at (12.55,6.58) {C2\\100\,nF};
+
+  \draw[blok] (6.6,-2.6) rectangle (10.0,1.75);
+  \node[anchor=south west, inner sep=1pt] at (6.6,1.75) {U3};
+  \node[nazwa, align=center] at (8.3,-1.85) {HW-279\\[-1pt]\normalfont\scriptsize zworki w~pozycji H};
+  \foreach \y/\p in {1.35/VCC, 0.8/IN1, -0.8/IN2, -1.5/GND} \node[pinl] at (6.6,\y) {\p};
+  \draw[sch] (6.6,1.35) -- (6.1,1.35) -- (6.1,1.75);
+  \pic at (6.1,1.75) {zas};
+  \draw[sch] (6.6,-1.5) -- (6.2,-1.5) -- (6.2,-1.7);
+  \pic at (6.2,-1.7) {masa};
+  \foreach \y/\k in {0.8/1, -0.8/2} {
+    \draw[sch, fill=white] (7.6,\y-0.22) rectangle (8.2,\y+0.22);
+    \node at (7.9,\y) {K\k};
+    \draw[sch] (10.0,\y-0.3) -- (9.05,\y-0.3);
+    \fill (9.05,\y-0.3) circle (1.3pt);
+    \draw[sch, line width=0.9pt] (9.05,\y-0.3) -- (9.62,\y+0.16);
+    \draw[sch] (9.6,\y+0.3) -- (10.0,\y+0.3);
+    \draw[sch, densely dashed] (8.2,\y) -- (9.33,\y-0.07);
+    \node[anchor=south west, inner sep=1pt] at (10.0,\y+0.3) {NO\k};
+    \node[anchor=north west, inner sep=1pt] at (10.0,\y-0.3) {COM\k};
+  }
+  \draw[sch] (3.0,0.8) -- (6.6,0.8);
+  \draw[sch] (3.0,-0.8) -- (6.6,-0.8);
+  \node[wezl] at (4.75,0.8) {};
+  \node[wezl] at (3.7,-0.8) {};
+  \draw[sch] (4.75,0.8) -- (4.75,-1.3);
+  \pic at (4.75,-1.3) {rez};
+  \draw[sch] (4.75,-1.92) -- (4.75,-2.1);
+  \pic at (4.75,-2.1) {masa};
+  \node[anchor=west, align=left, inner sep=1pt] at (4.88,-1.61) {R1\\10\,k$\Omega$};
+  \draw[sch] (3.7,-0.8) -- (3.7,-1.3);
+  \pic at (3.7,-1.3) {rez};
+  \draw[sch] (3.7,-1.92) -- (3.7,-2.1);
+  \pic at (3.7,-2.1) {masa};
+  \node[anchor=west, align=left, inner sep=1pt] at (3.83,-1.61) {R2\\10\,k$\Omega$};
+
+  \foreach \y/\n/\x in {0.8/1/node1, -0.8/2/node2} {
+    \draw[blok] (11.9,\y-0.6) rectangle (13.6,\y+0.6);
+    \node[anchor=south west, inner sep=1pt] at (11.9,\y+0.6) {X\n};
+    \node[align=center] at (12.9,\y) {\textbf{\x}\\[-1pt]PWR\_SW};
+    \draw[sch] (10.0,\y+0.3) -- (11.9,\y+0.3);
+    \draw[sch] (10.0,\y-0.3) -- (11.9,\y-0.3);
+    \node[pinl] at (11.9,\y+0.3) {2};
+    \node[pinl] at (11.9,\y-0.3) {1};
+  }
+\end{tikzpicture}

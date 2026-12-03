@@ -1,0 +1,39 @@
+\begin{tikzpicture}[
+  hd/.style={urz, font=\scriptsize, minimum width=2.4cm, minimum height=0.9cm, inner sep=2pt},
+  msg/.style={->, thick},
+  odp/.style={->, thick, dashed},
+  czas/.style={font=\scriptsize, anchor=east, text=black!75},
+  nota/.style={draw=black!50, fill=cBg, font=\scriptsize, align=center, inner sep=2.5pt},
+  ]
+  \def\xa{0}\def\xb{2.7}\def\xc{5.4}\def\xd{8.1}\def\xe{10.8}
+  \node[hd, fill=cBgNode] at (\xa,0) {node2\\(aktywny)};
+  \node[hd, draw=cRelay, fill=cBgSt] at (\xb,0) {urządzenie\\STONITH};
+  \node[hd] at (\xc,0) {agent\\\texttt{fence\_esp32}};
+  \node[hd] at (\xd,0) {Pacemaker\\na node1};
+  \node[hd] at (\xe,0) {Corosync\\i~QDevice};
+  \foreach \x in {\xa,\xb,\xc,\xd,\xe} {\draw[black!45, dashed] (\x,-0.45) -- (\x,-9.95);}
+  \node[czas] at (-1.35,-0.95) {0,0\,s};
+  \node[text=cAlarm, font=\bfseries] at (\xa,-0.95) {$\times$};
+  \node[opis, anchor=west, text=cAlarm] at (\xa+0.2,-0.95) {awaria jądra};
+  \node[czas] at (-1.35,-1.65) {1,1\,s};
+  \node[nota] at (\xe,-1.65) {oba łącza bez odpowiedzi};
+  \node[czas] at (-1.35,-2.45) {6,4\,s};
+  \node[nota] at (\xe,-2.45) {nowy skład bez node2};
+  \node[czas] at (-1.35,-3.25) {8,1\,s};
+  \draw[msg] (\xe,-3.25) -- node[opis, above] {kworum: 2 z~3 głosów} (\xd,-3.25);
+  \node[czas] at (-1.35,-4.05) {9,4\,s};
+  \draw[msg] (\xd,-4.05) -- node[opis, above] {\texttt{off}, cel node2} (\xc,-4.05);
+  \draw[msg] (\xc,-4.65) -- node[opis, above] {\texttt{POST /off?node=2}} (\xb,-4.65);
+  \draw[odp] (\xb,-5.15) -- node[opis, above] {202, \texttt{seq}} (\xc,-5.15);
+  \draw[msg, cRelay] (\xb,-5.15) -- node[opis, above, text=cRelay] {K2 zwarty} (\xa,-5.15);
+  \fill[cRelay!45] (\xa-0.09,-5.15) rectangle (\xa+0.09,-6.85);
+  \node[opis, anchor=west, text=cRelay] at (\xa+0.2,-6.0) {impuls 8\,s:\\wyłączenie\\sprzętowe};
+  \draw[msg] (\xc,-5.9) -- node[opis, above] {\texttt{/status} co 0,25\,s} (\xb,-5.9);
+  \draw[odp] (\xb,-6.85) -- node[opis, above] {koniec impulsu} (\xc,-6.85);
+  \draw[msg] (\xc,-7.75) -- node[opis, above, fill=white, inner sep=1pt] {ping 192.168.0.11, potem\\10.10.10.2 (po ok. 3\,s)} (\xa,-7.75);
+  \node[opis, anchor=west, text=cAlarm] at (\xa+0.2,-8.1) {brak odpowiedzi};
+  \node[czas] at (-1.35,-8.7) {23,7\,s};
+  \draw[odp] (\xc,-8.7) -- node[opis, above] {\emph{Powered OFF}} (\xd,-8.7);
+  \node[czas] at (-1.35,-9.5) {24,3\,s};
+  \node[nota, anchor=west] at (\xd-1.2,-9.5) {promocja DRBD, montowanie, VIP (0,6\,s)};
+\end{tikzpicture}

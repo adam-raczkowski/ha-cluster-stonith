@@ -1,0 +1,24 @@
+\begin{tikzpicture}[x=0.53cm, y=1cm]
+  \draw[->] (0,0) -- (26.8,0);
+  \node[opis, anchor=west] at (26.85,0) {s};
+  \foreach \t in {0,2,...,26} {\draw (\t,0) -- (\t,-0.1) node[opis, below] {\t};}
+  \fill[cGray!35] (0,0.25) rectangle (8.52,1.05);
+  \fill[cRelay!40] (8.58,0.25) rectangle (16.70,1.05);
+  \fill[cLan!40] (16.70,0.25) rectangle (19.77,1.05);
+  \fill[cDirect!45] (19.80,0.25) rectangle (25.26,1.05);
+  \draw[thick] (0,0.25) rectangle (25.26,1.05);
+  \node[opis] at (4.26,0.65) {wykrycie awarii,\\nowy skład, kworum};
+  \node[opis] at (12.64,0.65) {impuls 8\,s\\(płyta bez zasilania)};
+  \node[opis] at (18.24,0.65) {ping\\3,1\,s};
+  \node[opis] at (22.53,0.65) {przejęcie\\usługi};
+  \draw[cAlarm, thick] (0,1.05) -- (0,1.45);
+  \node[opis, anchor=south west, xshift=-2pt, text=cAlarm] at (0,1.45) {0\,s: wyjęcie przewodu node1};
+  \draw[thick] (8.52,1.05) -- (8.52,2.05);
+  \node[opis, anchor=south] at (8.52,2.05) {8,5\,s: start akcji \texttt{off} w~agencie};
+  \draw[cDirect, thick] (19.77,1.05) -- (19.77,1.45);
+  \node[opis, anchor=south, text=cDirect] at (19.77,1.45) {19,8\,s: \emph{Powered OFF}};
+  \draw[cDirect, thick] (25.26,1.05) -- (25.26,2.05);
+  \node[opis, anchor=south east, text=cDirect] at (25.4,2.05) {25,3\,s: usługa dostępna};
+  \draw[thick] (8.52,-0.65) -- (8.52,-0.85) -- (19.77,-0.85) -- (19.77,-0.65);
+  \node[opis, anchor=north] at (14.15,-0.9) {praca agenta \texttt{fence\_esp32}: 11,25\,s};
+\end{tikzpicture}

@@ -1,0 +1,52 @@
+# Pakiet Arch Linux panelu STONITH. Budowanie i instalacja z tego katalogu:
+#
+#     makepkg -si              # z testami (ok. 2 min); bez testów: makepkg -si --nocheck
+#
+# Kod jest brany z repozytorium (katalog nadrzędny), nie z sieci — stąd $startdir.
+# Aplikacja trafia do /usr/lib/stonith-panel, a nie do site-packages Pythona, więc
+# aktualizacja Pythona w systemie nie wymaga przebudowania pakietu.
+
+pkgname=stonith-panel
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Panel urządzenia STONITH (ESP32) i klastra Pacemaker/DRBD dla stacji administratora"
+arch=('any')
+license=('unknown')
+depends=('python' 'pyside6' 'iputils' 'openssh' 'hicolor-icon-theme')
+checkdepends=('desktop-file-utils')
+options=('!debug')
+
+build() {
+    # czysta kopia kodu: kompilacja do .pyc nie zostawia śladów w repozytorium
+    rm -rf "$srcdir/lib"
+    install -d "$srcdir/lib"
+    cp -r "$startdir/../stonith_panel" "$srcdir/lib/"
+    find "$srcdir/lib" -name __pycache__ -prune -exec rm -rf {} +
+    chmod -R u=rwX,go=rX "$srcdir/lib"
+    python -m compileall -q -o 0 -o 1 -s "$srcdir/lib" -p "/usr/lib/$pkgname" "$srcdir/lib"
+}
+
+check() {
+    local version
+    version=$(PYTHONPATH="$srcdir/lib" python -c 'import stonith_panel; print(stonith_panel.__version__)')
+    if [[ $version != "$pkgver" ]]; then
+        echo "pkgver=$pkgver, a stonith_panel.__version__=$version" >&2
+        return 1
+    fi
+    desktop-file-validate "$startdir/$pkgname.desktop"
+    # testy kopii, która trafi do pakietu (okno na platformie Qt offscreen, bez ekranu)
+    cd "$srcdir"
+    STONITH_PANEL_PATH="$srcdir/lib" QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 \
+        python -m unittest discover -s "$startdir/../tests"
+}
+
+package() {
+    install -d "$pkgdir/usr/lib/$pkgname"
+    cp -r "$srcdir/lib/stonith_panel" "$pkgdir/usr/lib/$pkgname/"
+    install -Dm755 "$startdir/$pkgname" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 "$startdir/$pkgname.desktop" "$pkgdir/usr/share/applications/$pkgname.desktop"
+    install -Dm644 "$startdir/$pkgname.svg" \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/$pkgname.svg"
+    install -Dm644 "$startdir/config.example.ini" \
+        "$pkgdir/usr/share/doc/$pkgname/config.example.ini"
+}

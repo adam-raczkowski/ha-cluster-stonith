@@ -1,0 +1,5 @@
+QNetd address:			*:5403
+TLS:				Supported (client certificate required)
+Connected clients:		2
+Connected clusters:		1
+Maximum send/receive size:	32768/32768 bytes

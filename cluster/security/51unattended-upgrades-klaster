@@ -1,0 +1,18 @@
+// /etc/apt/apt.conf.d/51unattended-upgrades-klaster (oba węzły)
+//
+// Pakiety klastra aktualizuje administrator ręcznie, węzeł po węźle:
+//   pcs node standby nodeN → apt upgrade → (restart) → pcs node unstandby nodeN
+// Wpisy to wyrażenia regularne dopasowywane od początku nazwy pakietu; lista dopisuje się
+// do Package-Blacklist z 50unattended-upgrades.
+Unattended-Upgrade::Package-Blacklist {
+    "pacemaker";
+    "corosync";
+    "libknet";
+    "libnozzle";
+    "libqb";
+    "pcs";
+    "resource-agents";
+    "fence-agents";
+    "drbd-utils";
+    "openvswitch";
+};

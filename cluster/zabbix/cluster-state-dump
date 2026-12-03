@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Migawka stanu klastra dla agenta Zabbix (usługa cluster-state, root, co 15 s).
+
+Zapisuje /run/cluster-state/metrics jako „klucz=wartość”. Agent Zabbix czyta plik
+kluczem cluster.metric[<klucz>] bez uprawnień roota i bez sudo (sudo-rs logowałoby
+każde wywołanie). Źródła: /proc/drbd, crm_mon (XML), corosync-quorumtool,
+corosync-qdevice-tool, corosync-cfgtool, corosync-cmapctl (statystyki knet), ovs-appctl rstp/show.
+
+    cluster-state-dump           jedna migawka
+    cluster-state-dump --loop 15 migawka co 15 s (usługa systemd)
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+OUT_DIR = "/run/cluster-state"
+PROC_DRBD = "/proc/drbd"
+DRBD_MOUNT = "/mnt/drbd"
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"}
+NODE = os.uname().nodename
+
+
+def run(*cmd):
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=10, env=ENV)
+        return result.returncode, result.stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None, ""
+
+
+def drbd(m):
+    try:
+        with open(PROC_DRBD) as f:
+            text = f.read()
+    except OSError:
+        text = ""
+    match = re.search(r"^\s*0: cs:(\S+)(?: ro:([^/\s]+)/(\S+))?(?: ds:([^/\s]+)/(\S+))?", text, re.M)
+    if not match:
+        m.update({"drbd.cs": "none", "drbd.ok": 0})
+        return
+    cs, role, peer_role, disk, peer_disk = match.groups()
+    oos = re.search(r"\boos:(\d+)", text)
+    m.update({"drbd.cs": cs, "drbd.role": role or "unknown", "drbd.peer_role": peer_role or "unknown",
+              "drbd.disk": disk or "unknown", "drbd.peer_disk": peer_disk or "unknown",
+              "drbd.oos": int(oos.group(1)) if oos else -1,
+              "drbd.ok": int(cs == "Connected" and disk == peer_disk == "UpToDate")})
+    # liczniki w KiB od załadowania modułu: ns/nr — wysłane/odebrane przez sieć (replikacja),
+    # dw/dr — zapisane/odczytane z dysku lokalnego
+    for counter in ("ns", "nr", "dw", "dr"):
+        value = re.search(rf"\b{counter}:(\d+)", text)
+        if value:
+            m[f"drbd.{counter}"] = int(value.group(1))
+    # resynchronizacja (po powrocie węzła): postęp w % i szacowany czas do końca w s;
+    # bez resynchronizacji 100 % i 0 s
+    synced = re.search(r"sync'ed:\s*([\d.]+)%", text)
+    finish = re.search(r"finish:\s*(\d+):(\d+):(\d+)", text)
+    m["drbd.sync_pct"] = float(synced.group(1)) if synced else 100.0
+    m["drbd.sync_eta"] = (int(finish.group(1)) * 3600 + int(finish.group(2)) * 60 + int(finish.group(3))
+                          if finish else 0)
+
+
+def filesystem(m):
+    """System plików na DRBD — tylko na węźle, gdzie jest zamontowany (Primary); gdzie indziej -1."""
+    if not os.path.ismount(DRBD_MOUNT):
+        m.update({"fs.mounted": 0, "fs.used_pct": -1, "fs.free": -1})
+        return
+    st = os.statvfs(DRBD_MOUNT)
+    total, free, avail = st.f_blocks * st.f_frsize, st.f_bfree * st.f_frsize, st.f_bavail * st.f_frsize
+    used = total - free
+    # jak df: zajętość względem miejsca dostępnego dla użytkowników (bez rezerwy roota)
+    m.update({"fs.mounted": 1, "fs.used_pct": round(100.0 * used / (used + avail), 2) if used + avail else 0.0,
+              "fs.free": avail})
+
+
+def pacemaker(m):
+    rc, out = run("crm_mon", "-1", "--output-as=xml")
+    try:
+        root = ET.fromstring(out)
+        summary = root.find("summary")
+    except ET.ParseError:
+        summary = None
+    if summary is None:
+        m["pcmk.running"] = 0
+        return
+    dc = summary.find("current_dc")
+    opts = summary.find("cluster_options")
+    nodes = root.findall("nodes/node")
+    m.update({"pcmk.running": 1,
+              "pcmk.dc": dc.get("name") if dc is not None and dc.get("present") == "true" else "none",
+              "pcmk.with_quorum": int(dc is not None and dc.get("with_quorum") == "true"),
+              "pcmk.stonith_enabled": int(opts is not None and opts.get("stonith-enabled") == "true"),
+              "pcmk.maintenance": int(opts is not None and opts.get("maintenance-mode") == "true"),
+              "pcmk.nodes_online": sum(n.get("online") == "true" for n in nodes),
+              "pcmk.nodes_total": len(nodes),
+              "pcmk.failures": len(root.findall("failures/failure")),
+              "pcmk.vip_node": "none", "pcmk.promoted_node": "none"})
+    for resource in root.iter("resource"):
+        on = [n.get("name") for n in resource.findall("node")]
+        if resource.get("id") == "ClusterVIP" and resource.get("role") == "Started" and on:
+            m["pcmk.vip_node"] = on[0]
+        if resource.get("role") == "Promoted" and on:
+            m["pcmk.promoted_node"] = on[0]
+    # zasoby: ogradzające uruchomione (bez nich klaster nie ogrodzi węzła), zablokowane
+    # (np. nieudany stop bez możliwości ogrodzenia), w awarii, niezarządzane
+    resources = list(root.iter("resource"))
+    stonith = [r for r in resources if r.get("resource_agent", "").startswith("stonith:")]
+    m["pcmk.stonith_total"] = len(stonith)
+    m["pcmk.stonith_started"] = sum(r.get("role") == "Started" and r.get("active") == "true" for r in stonith)
+    m["pcmk.blocked"] = sum(r.get("blocked") == "true" for r in resources)
+    m["pcmk.failed_resources"] = sum(r.get("failed") == "true" for r in resources)
+    m["pcmk.unmanaged"] = sum(r.get("managed") == "false" for r in resources)
+    for attr in root.iterfind(f"node_attributes/node[@name='{NODE}']/attribute"):
+        if attr.get("name") == "pingd":
+            m["pcmk.pingd"] = int(attr.get("value"))
+    # historia ogradzania (STONITH): liczba zdarzeń i opis ostatniego; bez --verbose stonith_admin
+    # pokazuje tylko jedno zdarzenie na węzeł (ogrodzenie z 4.10.2026 nie zmieniało licznika)
+    rc, out = run("stonith_admin", "--history", "*", "--verbose", "--output-as=xml")
+    try:
+        events = ET.fromstring(out).findall(".//fence_event")
+    except ET.ParseError:
+        events = []
+    # tylko udane ogrodzenia — nieudane próby (np. ESP32 niedostępny, test T6) to nie „ogrodzono węzeł”
+    m["stonith.events"] = sum(e.get("status") == "success" for e in events)
+    if events:
+        last = max(events, key=lambda e: e.get("completed", ""))
+        m["stonith.last"] = (f"{last.get('action')} {last.get('target')}: {last.get('status')}, "
+                             f"wykonał {last.get('delegate')}, {last.get('completed', '')[:19]}")
+    else:
+        m["stonith.last"] = "brak"
+
+
+def corosync(m):
+    rc, out = run("corosync-quorumtool", "-s")
+    fields = dict(re.findall(r"^([A-Za-z ]+):\s+(\S+)", out, re.M))
+    m["quorum.quorate"] = int(fields.get("Quorate") == "Yes")
+    for key, name in (("quorum.total", "Total votes"), ("quorum.expected", "Expected votes")):
+        m[key] = int(fields[name]) if fields.get(name, "").isdigit() else -1
+    rc, out = run("corosync-qdevice-tool", "-s")
+    state = re.search(r"^State:\s+(\S+)", out, re.M)
+    m["qdevice.state"] = state.group(1) if state else "none"
+    m["qdevice.connected"] = int(m["qdevice.state"] == "Connected")
+    rc, out = run("corosync-cfgtool", "-s")
+    m["corosync.links_total"] = len(re.findall(r"^LINK ID", out, re.M))
+    m["corosync.links_connected"] = len(re.findall(r"nodeid:\s+\d+:\s+connected", out))
+    # stan każdego łącza z osobna: link0 = LAN, link1 = kabel 2,5G (1 = partner połączony)
+    for number, block in re.findall(r"^LINK ID (\d+)[^\n]*\n(.*?)(?=^LINK ID|\Z)", out, re.M | re.S):
+        m[f"corosync.link{number}"] = int(bool(re.search(r"nodeid:\s+\d+:\s+connected", block)))
+    # statystyki knet do partnera(ów): średnie opóźnienie (µs -> s) i liczba zerwań od startu;
+    # zerwanie krótsze niż okres zbieracza widać tylko po wzroście down_count
+    local = re.search(r"Local node ID (\d+)", out)
+    rc, stats = run("corosync-cmapctl", "-m", "stats")
+    latency, downs = {}, {}
+    for node, link, name, value in re.findall(
+            r"^stats\.knet\.node(\d+)\.link(\d+)\.(latency_ave|down_count) \([a-z0-9]+\) = (\d+)", stats, re.M):
+        if local and node == local.group(1):
+            continue
+        if name == "latency_ave":
+            latency[link] = max(latency.get(link, 0), int(value))
+        else:
+            downs[link] = downs.get(link, 0) + int(value)
+    for link, value in latency.items():
+        m[f"corosync.link{link}_latency"] = round(value / 1e6, 6)
+    for link, value in downs.items():
+        m[f"corosync.link{link}_downs"] = value
+
+
+def rstp(m):
+    rc, out = run("ovs-appctl", "rstp/show", "br0")
+    root_port = re.search(r"root-port\s+(\S+)", out)
+    m["rstp.root_port"] = root_port.group(1) if root_port else "none"
+    for iface, key in (("eno1", "uplink"), ("enp1s0.100", "backup")):
+        line = re.search(rf"^\s+{re.escape(iface)}\s+(\S+)\s+(\S+)", out, re.M)
+        m[f"rstp.{key}_role"] = line.group(1) if line else "none"
+        m[f"rstp.{key}_state"] = line.group(2) if line else "none"
+    # 1 = węzeł korzysta z zapasowego uplinku przez sąsiada (awaria eno1)
+    m["rstp.backup_active"] = int(m["rstp.root_port"] == "enp1s0.100")
+
+
+def firewall(m):
+    """1, gdy zapora węzła (tabela nftables inet klaster, cluster/security/) jest wczytana."""
+    rc, _ = run("nft", "list", "table", "inet", "klaster")
+    m["fw.active"] = int(rc == 0)
+
+
+def snapshot():
+    m = {"ts": int(time.time()), "node": NODE}
+    for collect in (drbd, filesystem, pacemaker, corosync, rstp, firewall):
+        try:
+            collect(m)
+        except Exception as error:  # jedna sekcja nie może zatrzymać pozostałych
+            m[f"error.{collect.__name__}"] = str(error).replace("\n", " ")[:120]
+    out = os.path.join(OUT_DIR, "metrics")
+    os.makedirs(OUT_DIR, mode=0o755, exist_ok=True)
+    tmp = out + ".tmp"
+    with open(tmp, "w") as f:
+        f.writelines(f"{k}={v}\n" for k, v in m.items())
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, out)
+    return m
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--loop":
+        interval = float(sys.argv[2])
+        while True:
+            started = time.monotonic()
+            snapshot()
+            time.sleep(max(1.0, interval - (time.monotonic() - started)))
+    snapshot()
+
+
+if __name__ == "__main__":
+    main()

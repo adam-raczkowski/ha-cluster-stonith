@@ -1,0 +1,642 @@
+%% Bibliografia pracy (biblatex/biber). Cytować tylko pozycje, na które tekst się powołuje.
+
+%% --- Literatura z karty tematu ---
+@book{nemeth2017,
+  author    = {Nemeth, Evi and Snyder, Garth and Hein, Trent R. and Whaley, Ben and Mackin, Dan},
+  title     = {UNIX and Linux System Administration Handbook},
+  edition   = {5},
+  publisher = {Addison-Wesley},
+  year      = {2017}
+}
+@book{tanenbaum2006,
+  author    = {Tanenbaum, Andrew S. and van Steen, Maarten},
+  title     = {Systemy rozproszone: zasady i paradygmaty},
+  translator = {Płoski, Zdzisław},
+  publisher = {Wydawnictwa Naukowo-Techniczne},
+  address   = {Warszawa},
+  year      = {2006}
+}
+@book{vanvugt2014,
+  author    = {van Vugt, Sander},
+  title     = {Pro Linux High Availability Clustering},
+  publisher = {Apress},
+  address   = {Berkeley, CA},
+  year      = {2014}
+}
+
+%% --- Dokumentacja oprogramowania (uzupełnić daty dostępu) ---
+@online{pacemaker-explained,
+  title   = {Pacemaker Explained},
+  author  = {{ClusterLabs}},
+  url     = {https://clusterlabs.org/projects/pacemaker/doc/},
+  urldate = {2026-10-20}
+}
+@online{pacemaker-fencing,
+  title   = {Pacemaker Administration: Fencing},
+  author  = {{ClusterLabs}},
+  url     = {https://clusterlabs.org/projects/pacemaker/doc/},
+  urldate = {2026-10-20}
+}
+@online{fence-agent-api,
+  title   = {Fence Agent API},
+  author  = {{ClusterLabs}},
+  url     = {https://github.com/ClusterLabs/fence-agents/blob/main/doc/FenceAgentAPI.md},
+  urldate = {2026-10-20}
+}
+@online{corosync-qdevice,
+  title   = {corosync-qdevice(8) manual page},
+  author  = {{Corosync project}},
+  url     = {https://manpages.debian.org/corosync-qdevice},
+  urldate = {2026-10-20}
+}
+@online{drbd-guide,
+  title   = {The DRBD User's Guide},
+  author  = {{LINBIT}},
+  url     = {https://linbit.com/drbd-user-guide/},
+  urldate = {2026-10-20}
+}
+@online{zabbix-manual,
+  title   = {Zabbix 7.4 Manual},
+  author  = {{Zabbix LLC}},
+  url     = {https://www.zabbix.com/documentation/7.4/},
+  urldate = {2026-10-20}
+}
+@online{ovs-rstp,
+  title   = {Open vSwitch Manual: ovs-vswitchd.conf.db(5)},
+  author  = {{Open vSwitch project}},
+  url     = {https://www.openvswitch.org/support/dist-docs/},
+  urldate = {2026-10-20}
+}
+@online{esp32-datasheet,
+  title   = {ESP32 Series Datasheet},
+  author  = {{Espressif Systems}},
+  url     = {https://www.espressif.com/en/support/documents/technical-documents},
+  urldate = {2026-10-20}
+}
+@online{w5500-datasheet,
+  title   = {W5500 Datasheet},
+  author  = {{WIZnet}},
+  url     = {https://www.wiznet.io/product-item/w5500/},
+  urldate = {2026-10-20}
+}
+@online{mqtt-spec,
+  title   = {MQTT Version 5.0, OASIS Standard},
+  author  = {{OASIS}},
+  year    = {2019},
+  url     = {https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html},
+  urldate = {2026-10-20}
+}
+
+%% --- Wymagane przez szablon WIT (sekcja o wykorzystaniu AI) ---
+@online{WITWytyczneSI,
+  title   = {Wytyczne dotyczące wykorzystania narzędzi generatywnej sztucznej inteligencji},
+  author  = {{Wydział Informatyki i Telekomunikacji, Politechnika Wrocławska}},
+  url     = {https://wit.pwr.edu.pl/wydzial/jakosc_ksztalcenia/wytyczne-dot-narzedzigenai},
+  urldate = {2026-10-20}
+}
+
+% --- pozycje dodane przy pisaniu rozdziałów (20.10.2026), URL sprawdzone ---
+@online{ubuntu-server-docs,
+  title   = {Ubuntu Server documentation},
+  author  = {{Canonical Ltd.}},
+  url     = {https://ubuntu.com/server/docs/},
+  urldate = {2026-10-20}
+}
+
+@online{postgresql-docs,
+  title   = {PostgreSQL 18 Documentation},
+  author  = {{The PostgreSQL Global Development Group}},
+  url     = {https://www.postgresql.org/docs/18/},
+  urldate = {2026-10-20}
+}
+
+@online{mosquitto-docs,
+  title   = {Eclipse Mosquitto: Documentation},
+  author  = {{Eclipse Mosquitto project}},
+  url     = {https://mosquitto.org/documentation/},
+  urldate = {2026-10-20}
+}
+
+@online{claude-code-docs,
+  title   = {Claude Code overview},
+  author  = {{Anthropic}},
+  url     = {https://code.claude.com/docs/en/overview},
+  urldate = {2026-10-20}
+}
+
+@online{logind-conf,
+  title   = {logind.conf(5): Login manager configuration files},
+  author  = {{systemd project}},
+  url     = {https://www.freedesktop.org/software/systemd/man/latest/logind.conf.html},
+  urldate = {2026-10-20}
+}
+
+@online{rfc9846,
+  author       = {Rescorla, Eric},
+  title        = {The Transport Layer Security (TLS) Protocol Version 1.3},
+  organization = {Internet Engineering Task Force},
+  note         = {RFC 9846 (zastępuje RFC 8446)},
+  year         = {2026},
+  url          = {https://www.rfc-editor.org/rfc/rfc9846},
+  urldate      = {2026-10-20}
+}
+
+@online{rfc2104,
+  author       = {Krawczyk, Hugo and Bellare, Mihir and Canetti, Ran},
+  title        = {HMAC: Keyed-Hashing for Message Authentication},
+  organization = {Internet Engineering Task Force},
+  note         = {RFC 2104},
+  year         = {1997},
+  url          = {https://www.rfc-editor.org/rfc/rfc2104},
+  urldate      = {2026-10-20}
+}
+
+@online{rfc2865,
+  author       = {Rigney, Carl and Willens, Steve and Rubens, Allan C. and Simpson, William Allen},
+  title        = {Remote Authentication Dial In User Service (RADIUS)},
+  organization = {Internet Engineering Task Force},
+  note         = {RFC 2865},
+  year         = {2000},
+  url          = {https://www.rfc-editor.org/rfc/rfc2865},
+  urldate      = {2026-10-20}
+}
+
+@online{nut,
+  author  = {{Network UPS Tools Project}},
+  title   = {Network UPS Tools (NUT)},
+  url     = {https://networkupstools.org/},
+  urldate = {2026-10-20}
+}
+
+@online{linbit-resync,
+  author  = {{LINBIT}},
+  title   = {Tuning the DRBD Resync Controller},
+  url     = {https://kb.linbit.com/tuning-drbds-resync-controller},
+  urldate = {2026-10-20}
+}
+
+@online{platformio-unit-testing,
+  author   = {{PlatformIO Labs}},
+  title    = {Unit Testing},
+  subtitle = {PlatformIO documentation},
+  url      = {https://docs.platformio.org/en/latest/advanced/unit-testing/index.html},
+  urldate  = {2026-10-20}
+}
+
+@online{python-unittest,
+  author   = {{Python Software Foundation}},
+  title    = {unittest -- Unit testing framework},
+  subtitle = {The Python Standard Library},
+  url      = {https://docs.python.org/3/library/unittest.html},
+  urldate  = {2026-10-20}
+}
+
+@techreport{rfc5737,
+  author      = {Arkko, Jari and Cotton, Michelle and Vegoda, Leo},
+  title       = {{IPv4} Address Blocks Reserved for Documentation},
+  type        = {RFC},
+  number      = {5737},
+  institution = {Internet Engineering Task Force},
+  year        = {2010},
+  month       = jan,
+  doi         = {10.17487/RFC5737},
+  url         = {https://www.rfc-editor.org/rfc/rfc5737},
+  urldate     = {2026-10-20}
+}
+
+@online{drbd-guide-84,
+  title   = {The DRBD User's Guide (DRBD 8.4)},
+  author  = {{LINBIT}},
+  url     = {https://linbit.com/drbd-user-guide/users-guide-drbd-8-4/},
+  urldate = {2026-10-20}
+}
+
+@online{postgresql-wal,
+  title   = {PostgreSQL 18 Documentation: Write-Ahead Logging (WAL)},
+  author  = {{The PostgreSQL Global Development Group}},
+  url     = {https://www.postgresql.org/docs/18/wal-intro.html},
+  urldate = {2026-10-20}
+}
+
+@online{fio-doc,
+  title   = {fio -- Flexible I/O tester},
+  author  = {Axboe, Jens},
+  url     = {https://fio.readthedocs.io/en/latest/fio_doc.html},
+  urldate = {2026-10-20}
+}
+
+@online{iperf3-doc,
+  title   = {iperf3 documentation},
+  author  = {{ESnet / Lawrence Berkeley National Laboratory}},
+  url     = {https://software.es.net/iperf/},
+  urldate = {2026-10-20}
+}
+
+@online{mqtt311-spec,
+  title   = {MQTT Version 3.1.1, OASIS Standard},
+  author  = {{OASIS}},
+  editor  = {Banks, Andrew and Gupta, Rahul},
+  date    = {2014-10-29},
+  url     = {https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html},
+  urldate = {2026-10-20}
+}
+
+@online{mosquitto-conf,
+  title   = {mosquitto.conf man page},
+  author  = {{Eclipse Mosquitto}},
+  url     = {https://mosquitto.org/man/mosquitto-conf-5.html},
+  urldate = {2026-10-20}
+}
+
+@manual{ieee8021d,
+  title        = {IEEE Standard for Local and Metropolitan Area Networks: Media Access Control (MAC) Bridges},
+  organization = {{IEEE}},
+  publisher    = {IEEE},
+  series       = {IEEE Std},
+  number       = {802.1D-2004},
+  year         = {2004},
+  url          = {https://standards.ieee.org/ieee/802.1D/3387/},
+  urldate      = {2026-10-20}
+}
+
+@online{netplan-yaml,
+  title   = {Netplan documentation: YAML configuration},
+  author  = {{Canonical Ltd.}},
+  url     = {https://netplan.readthedocs.io/en/stable/netplan-yaml/},
+  urldate = {2026-10-20}
+}
+
+@online{systemd-network,
+  title   = {systemd.network(5) manual page},
+  author  = {{The systemd project}},
+  url     = {https://www.freedesktop.org/software/systemd/man/latest/systemd.network.html},
+  urldate = {2026-10-20}
+}
+
+@online{systemd-wait-online,
+  title   = {systemd-networkd-wait-online.service(8) manual page},
+  author  = {{The systemd project}},
+  url     = {https://www.freedesktop.org/software/systemd/man/latest/systemd-networkd-wait-online.service.html},
+  urldate = {2026-10-20}
+}
+
+@online{sd-notify,
+  title   = {sd\_notify(3) manual page},
+  author  = {{The systemd project}},
+  url     = {https://www.freedesktop.org/software/systemd/man/latest/sd_notify.html},
+  urldate = {2026-10-20}
+}
+
+@online{dpkg-divert,
+  title   = {dpkg-divert(1) manual page},
+  author  = {{The Debian Project}},
+  url     = {https://manpages.debian.org/dpkg-divert},
+  urldate = {2026-10-20}
+}
+
+@online{kernel-ip-sysctl,
+  title   = {IP Sysctl},
+  author  = {{The Linux kernel development community}},
+  url     = {https://docs.kernel.org/networking/ip-sysctl.html},
+  urldate = {2026-10-20}
+}
+
+@online{nftables-wiki,
+  title   = {nftables wiki},
+  author  = {{The Netfilter Project}},
+  url     = {https://wiki.nftables.org/wiki-nftables/index.php/Main_Page},
+  urldate = {2026-10-20}
+}
+
+@online{acpi65,
+  title   = {Advanced Configuration and Power Interface (ACPI) Specification, Version 6.5},
+  author  = {{UEFI Forum}},
+  year    = {2022},
+  url     = {https://uefi.org/specs/ACPI/6.5/},
+  urldate = {2026-10-20}
+}
+
+@online{arduino-esp32,
+  title   = {Arduino core for the ESP32: ESP32 Arduino Release 3.3.12 based on ESP-IDF v5.5.5},
+  author  = {{Espressif Systems}},
+  url     = {https://github.com/espressif/arduino-esp32/releases/tag/3.3.12},
+  urldate = {2026-10-20}
+}
+
+@online{pioarduino,
+  title   = {pioarduino platform-espressif32, release 55.03.312-1 (Arduino Release v3.3.12 based on ESP-IDF v5.5.5)},
+  author  = {{pioarduino}},
+  url     = {https://github.com/pioarduino/platform-espressif32/releases/tag/55.03.312-1},
+  urldate = {2026-10-20}
+}
+
+@online{esp-idf-timer,
+  title   = {ESP-IDF Programming Guide v5.5.5: ESP Timer (High Resolution Timer)},
+  author  = {{Espressif Systems}},
+  url     = {https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/esp_timer.html},
+  urldate = {2026-10-20}
+}
+
+@online{esp-idf-wdt,
+  title   = {ESP-IDF Programming Guide v5.5.5: Watchdogs},
+  author  = {{Espressif Systems}},
+  url     = {https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32/api-reference/system/wdts.html},
+  urldate = {2026-10-20}
+}
+
+@online{unity-test,
+  title   = {Unity: Simple Unit Testing for C},
+  author  = {{ThrowTheSwitch.org}},
+  url     = {https://github.com/ThrowTheSwitch/Unity},
+  urldate = {2026-10-20}
+}
+
+@online{pyside6,
+  title   = {Qt for Python (PySide6) Documentation},
+  author  = {{The Qt Company}},
+  url     = {https://doc.qt.io/qtforpython-6/},
+  urldate = {2026-10-20}
+}
+
+@online{sshd-man,
+  title   = {sshd(8): OpenSSH daemon (sekcja AUTHORIZED\_KEYS FILE FORMAT)},
+  author  = {{OpenBSD project}},
+  url     = {https://man.openbsd.org/sshd.8},
+  urldate = {2026-10-20}
+}
+
+@standard{ieee8021q2018,
+  title        = {IEEE Standard for Local and Metropolitan Area Networks--Bridges and Bridged Networks},
+  number       = {IEEE Std 802.1Q-2018 (Revision of IEEE Std 802.1Q-2014)},
+  organization = {{IEEE}},
+  publisher    = {IEEE},
+  year         = {2018},
+  doi          = {10.1109/IEEESTD.2018.8403927}
+}
+
+@online{netplan-generate,
+  title   = {netplan-generate(8): generate backend configuration from netplan YAML files},
+  author  = {{Netplan project}},
+  url     = {https://netplan.readthedocs.io/en/stable/netplan-generate/},
+  urldate = {2026-10-20}
+}
+
+@online{systemd-unit,
+  title   = {systemd.unit(5): Unit configuration},
+  author  = {{systemd project}},
+  url     = {https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html},
+  urldate = {2026-10-20}
+}
+
+@online{systemd-service,
+  title   = {systemd.service(5): Service unit configuration},
+  author  = {{systemd project}},
+  url     = {https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html},
+  urldate = {2026-10-20}
+}
+
+@online{votequorum,
+  title   = {votequorum(5) manual page},
+  author  = {{Corosync project}},
+  url     = {https://manpages.debian.org/trixie/corosync/votequorum.5.en.html},
+  urldate = {2026-10-20}
+}
+
+@online{corosync-qnetd,
+  title   = {corosync-qnetd(8) manual page},
+  author  = {{Corosync project}},
+  url     = {https://manpages.debian.org/trixie/corosync-qnetd/corosync-qnetd.8.en.html},
+  urldate = {2026-10-20}
+}
+
+@online{sbd-man,
+  title   = {sbd(8) manual page},
+  author  = {{ClusterLabs}},
+  url     = {https://manpages.debian.org/trixie/sbd/sbd.8.en.html},
+  urldate = {2026-10-20}
+}
+
+@online{clusters-from-scratch,
+  title   = {Clusters from Scratch: Step-by-Step Instructions for Building Your First High-Availability Cluster},
+  author  = {{ClusterLabs}},
+  url     = {https://clusterlabs.org/projects/pacemaker/doc/3.0/Clusters_from_Scratch/html/},
+  urldate = {2026-10-20}
+}
+
+@online{proxmox-ha,
+  title   = {Proxmox VE Administration Guide: High Availability},
+  author  = {{Proxmox Server Solutions GmbH}},
+  url     = {https://pve.proxmox.com/pve-docs/chapter-ha-manager.html},
+  urldate = {2026-10-20}
+}
+
+@online{proxmox-pvecm,
+  title   = {Proxmox VE Administration Guide: Cluster Manager},
+  author  = {{Proxmox Server Solutions GmbH}},
+  url     = {https://pve.proxmox.com/pve-docs/chapter-pvecm.html},
+  urldate = {2026-10-20}
+}
+
+@online{proxmox-pvesr,
+  title   = {Proxmox VE Administration Guide: Storage Replication},
+  author  = {{Proxmox Server Solutions GmbH}},
+  url     = {https://pve.proxmox.com/pve-docs/chapter-pvesr.html},
+  urldate = {2026-10-20}
+}
+
+@online{packetfence-cluster,
+  title   = {PacketFence Clustering Guide, version 15.2.0},
+  author  = {{PacketFence project}},
+  url     = {https://www.packetfence.org/doc/PacketFence_Clustering_Guide.html},
+  urldate = {2026-10-20}
+}
+
+@online{wazuh-cluster,
+  title   = {Wazuh server cluster -- User manual},
+  author  = {{Wazuh Inc.}},
+  url     = {https://documentation.wazuh.com/current/user-manual/wazuh-server-cluster/index.html},
+  urldate = {2026-10-20}
+}
+
+@online{wazuh-indexer,
+  title   = {Wazuh indexer cluster -- User manual},
+  author  = {{Wazuh Inc.}},
+  url     = {https://documentation.wazuh.com/current/user-manual/wazuh-indexer-cluster.html},
+  urldate = {2026-10-20}
+}
+
+@online{keepalived,
+  title   = {Keepalived for Linux},
+  author  = {{Keepalived project}},
+  url     = {https://www.keepalived.org/},
+  urldate = {2026-10-20}
+}
+
+@online{rfc5798,
+  author       = {Nadas, Stephen},
+  title        = {{RFC} 5798: Virtual Router Redundancy Protocol ({VRRP}) Version 3 for {IPv4} and {IPv6}},
+  organization = {Internet Engineering Task Force},
+  year         = {2010},
+  url          = {https://www.rfc-editor.org/rfc/rfc5798},
+  urldate      = {2026-10-20}
+}
+
+@online{ceph-mon,
+  title   = {Ceph Documentation: Monitor Config Reference},
+  author  = {{Ceph Foundation}},
+  url     = {https://docs.ceph.com/en/latest/rados/configuration/mon-config-ref/},
+  urldate = {2026-10-20}
+}
+
+@online{gluster-arbiter,
+  title   = {Gluster Docs: Arbiter volumes and quorum options in gluster},
+  author  = {{Gluster project}},
+  url     = {https://docs.gluster.org/en/main/Administrator-Guide/arbiter-volumes-and-quorum/},
+  urldate = {2026-10-20}
+}
+
+@online{ubuntu-ha,
+  title   = {Ubuntu Server documentation: High availability},
+  author  = {{Canonical Ltd.}},
+  url     = {https://ubuntu.com/server/docs/reference/high-availability/},
+  urldate = {2026-10-20}
+}
+
+@online{ubuntu-fence-agents,
+  title   = {Ubuntu Server documentation: Pacemaker fence agents},
+  author  = {{Canonical Ltd.}},
+  url     = {https://ubuntu.com/server/docs/explanation/high-availability/pacemaker-fence-agents/},
+  urldate = {2026-10-20}
+}
+
+@online{prometheus-overview,
+  title   = {Prometheus Documentation: Overview},
+  author  = {{Prometheus Authors}},
+  url     = {https://prometheus.io/docs/introduction/overview/},
+  urldate = {2026-10-20}
+}
+
+@online{rhel10-ha,
+  title   = {Red Hat Enterprise Linux 10: Configuring and managing high availability clusters},
+  author  = {{Red Hat, Inc.}},
+  url     = {https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/configuring_and_managing_high_availability_clusters/index},
+  urldate = {2026-10-20}
+}
+
+@online{oracle-linux-ha,
+  title   = {Oracle Linux 10: Setting Up High Availability Clustering -- Enabling Access to the Pacemaker and Corosync Packages},
+  author  = {{Oracle}},
+  url     = {https://docs.oracle.com/en/operating-systems/oracle-linux/10/availability/availability-EnablingAccesstothePacemakerandCorosyncPackages.html},
+  urldate = {2026-10-20}
+}
+
+@online{rocky-ha-repo,
+  title   = {Rocky Linux 10, repozytorium HighAvailability (x86\_64): lista pakietów},
+  author  = {{Rocky Enterprise Software Foundation}},
+  url     = {https://dl.rockylinux.org/pub/rocky/10/HighAvailability/x86_64/os/Packages/p/},
+  urldate = {2026-10-20}
+}
+
+@online{debian-pacemaker,
+  title   = {Debian -- Details of package pacemaker in trixie},
+  author  = {{Debian Project}},
+  url     = {https://packages.debian.org/trixie/pacemaker},
+  urldate = {2026-10-20}
+}
+
+@online{debian-drbd-utils,
+  title   = {Debian -- Details of package drbd-utils in trixie},
+  author  = {{Debian Project}},
+  url     = {https://packages.debian.org/trixie/drbd-utils},
+  urldate = {2026-10-20}
+}
+
+@online{intel-sa-00075,
+  title   = {Intel Active Management Technology, Intel Small Business Technology, and Intel Standard Manageability Escalation of Privilege ({INTEL-SA-00075})},
+  author  = {{Intel Corporation}},
+  year    = {2017},
+  url     = {https://www.intel.com/content/www/us/en/security-center/advisory/intel-sa-00075.html},
+  urldate = {2026-10-20}
+}
+
+@online{postgresql-failover,
+  title   = {PostgreSQL 18 Documentation, 26.3. Failover},
+  author  = {{The PostgreSQL Global Development Group}},
+  url     = {https://www.postgresql.org/docs/18/warm-standby-failover.html},
+  urldate = {2026-10-20}
+}
+
+@online{cedalo-ha,
+  title   = {Mosquitto High Availability Cluster},
+  author  = {{Cedalo GmbH}},
+  url     = {https://docs.cedalo.com/mosquitto/2.9/broker/mosquitto-high-availability},
+  urldate = {2026-10-20}
+}
+
+@online{fence-agents-repo,
+  title   = {fence-agents: repozytorium agentów ogradzających},
+  author  = {{ClusterLabs}},
+  url     = {https://github.com/ClusterLabs/fence-agents},
+  urldate = {2026-10-20}
+}
+
+
+@manual{dell-optiplex990-guidebook,
+  title   = {Dell OptiPlex 990 Technical Guidebook, Version 1.5},
+  author  = {{Dell Inc.}},
+  year    = {2012},
+  note    = {s.~21, tabela „Power”},
+  url     = {https://i.dell.com/sites/csdocuments/Shared-Content_data-Sheets_Documents/en/us/optiplex-990-tech-guidebook-final-1-4.pdf},
+  urldate = {2026-10-27}
+}
+@manual{dell-optiplex9010-sff,
+  title   = {Dell OptiPlex 9010/7010 Small Form Factor Owner's Manual, Rev.~A01},
+  author  = {{Dell Inc.}},
+  year    = {2015},
+  note    = {s.~58, tabela 27 „Power”; kopia w serwisie manualsdir.com},
+  url     = {https://www.manualsdir.com/manuals/622432/dell-optiplex-9010-mid-2012.html?page=58},
+  urldate = {2026-10-27}
+}
+
+@online{sre-embracing-risk,
+  title   = {Embracing Risk},
+  author  = {Alvidrez, Marc},
+  editor  = {Guliani, Kavita},
+  note    = {rozdz.~3 w: Site Reliability Engineering: How Google Runs Production Systems, Google i~O'Reilly Media},
+  year    = {2017},
+  url     = {https://sre.google/sre-book/embracing-risk/},
+  urldate = {2026-10-27}
+}
+@online{galera-quorum,
+  title   = {Understanding Quorum, Monitoring, and Recovery},
+  author  = {{MariaDB}},
+  note    = {dokumentacja MariaDB Galera Cluster},
+  url     = {https://mariadb.com/docs/galera-cluster/high-availability/understanding-quorum-monitoring-and-recovery},
+  urldate = {2026-10-27}
+}
+@online{rhel-lifecycle,
+  title   = {Red Hat Enterprise Linux Life Cycle},
+  author  = {{Red Hat}},
+  url     = {https://access.redhat.com/support/policy/updates/errata},
+  urldate = {2026-10-27}
+}
+@online{rhel9-filesystems,
+  title   = {Red Hat Enterprise Linux 9: Managing file systems},
+  author  = {{Red Hat}},
+  note    = {rozdz.~1 „Overview of available file systems” i~rozdz.~13 „Increasing the size of an XFS file system”},
+  url     = {https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/managing_file_systems/overview-of-available-file-systems_managing-file-systems},
+  urldate = {2026-10-27}
+}
+@online{resize2fs,
+  title   = {resize2fs(8) -- Linux manual page},
+  author  = {Ts'o, Theodore},
+  note    = {e2fsprogs 1.47.4},
+  url     = {https://man7.org/linux/man-pages/man8/resize2fs.8.html},
+  urldate = {2026-10-27}
+}
+@online{drbd-conf-84,
+  title   = {drbd.conf-8.4(5): opis parametru \texttt{read-balancing}},
+  note    = {pakiet drbd-utils 9.22.0, Debian bookworm},
+  url     = {https://manpages.debian.org/bookworm/drbd-utils/drbd.conf-8.4.5.en.html},
+  urldate = {2026-10-27}
+}

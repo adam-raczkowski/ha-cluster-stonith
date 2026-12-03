@@ -1,0 +1,34 @@
+\begin{tikzpicture}[
+  font=\scriptsize,
+  syg/.style={draw=cVlan, line width=1.3pt, line join=round},
+  mas/.style={draw=cDirect, line width=1.3pt, line join=round},
+  zl/.style={draw=black!70, line width=0.6pt, fill=black!80},
+  ]
+  \foreach \y/\k/\n/\pc in {3.2/1/node1/{Dell OptiPlex 990}, 0/2/node2/{Dell OptiPlex 9010}} {
+    \draw[draw=black!70, line width=0.6pt, fill=cLan!18] (0,\y) rectangle (3.0,\y+1.0);
+    \foreach \x/\z in {0.5/NC, 1.5/COM, 2.5/NO} {
+      \draw[draw=black!70, fill=white] (\x,\y+0.5) circle (0.3);
+      \draw[black!70] (\x-0.2,\y+0.5) -- (\x+0.2,\y+0.5);
+      \node[anchor=south, inner sep=2pt] at (\x,\y+1.0) {\z\k};
+    }
+    \node[anchor=east, font=\small\bfseries] at (-0.2,\y+0.5) {K\k};
+    \draw[zl] (8.0,\y-0.2) rectangle (9.4,\y+1.8);
+    \foreach \px/\py/\nr in {8.35/1.45/6, 8.35/0.8/4, 9.05/0.8/3, 8.35/0.15/2, 9.05/0.15/1} {
+      \fill[white] (\px-0.13,\y+\py-0.13) rectangle (\px+0.13,\y+\py+0.13);
+      \node[text=white, font=\tiny, anchor=south, inner sep=1.5pt] at (\px,\y+\py+0.13) {\nr};
+    }
+    \draw[white, line width=0.8pt] (9.05-0.13,\y+1.45-0.13) -- (9.05+0.13,\y+1.45+0.13)
+                                    (9.05-0.13,\y+1.45+0.13) -- (9.05+0.13,\y+1.45-0.13);
+    \node[anchor=west, align=left] at (9.6,\y+0.8) {\textbf{\n}: PWR\_SW\\\pc};
+    \draw[syg] (1.5,\y+0.2) -- (1.5,\y-0.55) -- (9.05,\y-0.55) -- (9.05,\y+0.15);
+    \draw[mas] (2.5,\y+0.2) -- (2.5,\y-0.3) -- (8.35,\y-0.3) -- (8.35,\y+0.15);
+  }
+  \node[anchor=south, font=\small\bfseries] at (1.5,4.75) {U3: zaciski przekaźników};
+  \begin{scope}[shift={(0,-1.6)}]
+    \draw[syg] (0,0) -- (0.8,0);
+    \node[anchor=west] at (1.0,0) {pin 1: sygnał przycisku};
+    \draw[mas] (4.6,0) -- (5.4,0);
+    \node[anchor=west] at (5.6,0) {pin 2: masa};
+    \node[anchor=west] at (8.0,0) {$\times$: klucz (brak pinu 5)};
+  \end{scope}
+\end{tikzpicture}

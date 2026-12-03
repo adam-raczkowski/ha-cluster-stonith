@@ -1,0 +1,39 @@
+seria 20261020-215521: 100 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 1, bufor 600; dziennik ~/ot-kampania/C1.log
+21:55:31 połączone 100/100, potwierdzone 1000, odrzucone 0, w buforach 0, w locie 0
+21:55:41 połączone 100/100, potwierdzone 2000, odrzucone 0, w buforach 0, w locie 0
+21:55:51 połączone 100/100, potwierdzone 3000, odrzucone 0, w buforach 0, w locie 0
+21:56:01 połączone 100/100, potwierdzone 4000, odrzucone 0, w buforach 0, w locie 0
+21:56:11 połączone 100/100, potwierdzone 5000, odrzucone 0, w buforach 0, w locie 0
+21:56:21 połączone 100/100, potwierdzone 6000, odrzucone 0, w buforach 0, w locie 0
+21:56:31 połączone 100/100, potwierdzone 7000, odrzucone 0, w buforach 0, w locie 0
+21:56:41 połączone 100/100, potwierdzone 8000, odrzucone 0, w buforach 0, w locie 0
+21:56:51 połączone 100/100, potwierdzone 9000, odrzucone 0, w buforach 0, w locie 0
+21:57:01 połączone 100/100, potwierdzone 10000, odrzucone 0, w buforach 0, w locie 0
+21:57:11 połączone 100/100, potwierdzone 11000, odrzucone 0, w buforach 0, w locie 0
+21:57:21 połączone 100/100, potwierdzone 12000, odrzucone 0, w buforach 0, w locie 0
+21:57:31 połączone 100/100, potwierdzone 13000, odrzucone 0, w buforach 0, w locie 0
+21:57:41 połączone 100/100, potwierdzone 14000, odrzucone 0, w buforach 0, w locie 0
+21:57:51 połączone 100/100, potwierdzone 15000, odrzucone 0, w buforach 0, w locie 0
+21:58:01 połączone 100/100, potwierdzone 15812, odrzucone 0, w buforach 0, w locie 188
+21:58:11 połączone 0/100, potwierdzone 15812, odrzucone 0, w buforach 847, w locie 0; ostatni błąd: połączenie: timed out
+21:58:21 połączone 0/100, potwierdzone 15812, odrzucone 0, w buforach 1178, w locie 0; ostatni błąd: połączenie: timed out
+21:58:31 połączone 100/100, potwierdzone 17783, odrzucone 0, w buforach 0, w locie 0
+21:58:41 połączone 100/100, potwierdzone 18783, odrzucone 0, w buforach 0, w locie 0
+21:58:51 połączone 100/100, potwierdzone 19783, odrzucone 0, w buforach 0, w locie 0
+21:59:01 połączone 100/100, potwierdzone 20783, odrzucone 0, w buforach 0, w locie 0
+21:59:11 połączone 100/100, potwierdzone 21783, odrzucone 0, w buforach 0, w locie 0
+21:59:21 połączone 100/100, potwierdzone 22783, odrzucone 0, w buforach 0, w locie 0
+21:59:31 połączone 100/100, potwierdzone 23783, odrzucone 0, w buforach 0, w locie 0
+21:59:41 połączone 100/100, potwierdzone 24783, odrzucone 0, w buforach 0, w locie 0
+21:59:51 połączone 100/100, potwierdzone 25783, odrzucone 0, w buforach 1, w locie 0
+22:00:01 połączone 100/100, potwierdzone 26783, odrzucone 0, w buforach 1, w locie 0
+22:00:11 połączone 100/100, potwierdzone 27783, odrzucone 0, w buforach 0, w locie 0
+22:00:21 połączone 100/100, potwierdzone 28784, odrzucone 0, w buforach 0, w locie 1
+22:00:31 połączone 100/100, potwierdzone 29784, odrzucone 0, w buforach 0, w locie 1
+22:00:41 połączone 100/100, potwierdzone 30784, odrzucone 0, w buforach 0, w locie 0
+22:00:51 połączone 100/100, potwierdzone 31784, odrzucone 0, w buforach 0, w locie 1
+22:01:01 połączone 100/100, potwierdzone 32785, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261020-215521: potwierdzone 33043, odrzucone 0, połączeń 200, zerwań 100
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/C1.log

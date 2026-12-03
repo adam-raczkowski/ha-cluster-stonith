@@ -1,0 +1,34 @@
+\begin{tikzpicture}[
+  nar/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+              font=\scriptsize, text width=3.9cm, inner sep=3pt, bezdziel},
+  usl/.style={nar, fill=cBgNode, text width=3.6cm},
+  grp/.style={draw=black!45, dashed, rounded corners=3pt, inner sep=5pt},
+  tyt/.style={font=\scriptsize\bfseries, anchor=south west, inner sep=2pt},
+  str/.style={->, thick},
+  ]
+  \node[nar] (fp) at (0,0)
+    {\texttt{failover\_probe.py}\\ping co 0,2\,s: VIP, node1, node2\\połączenie TCP: porty 1883 i~5432};
+  \node[nar] (sim) at (0,-1.55)
+    {\texttt{ot\_sim.py}\\$N$ urządzeń MQTT, numery kolejne,\\bufor, dziennik potwierdzeń};
+  \node[nar] (pr) at (0,-3.1)
+    {\texttt{ot\_probe.py}\\bilans po przebiegu:\\dziennik urządzeń a~tabela bazy};
+  \node[grp, fit=(fp)(sim)(pr)] (st) {};
+  \node[tyt] at (st.north west) {stacja administratora};
+  \node[usl] (vip) at (5.3,0) {adres VIP 192.168.0.50};
+  \node[usl] (mq) at (5.3,-1.55) {broker MQTT (port 1883)\\i~kolektor};
+  \node[usl] (pg) at (5.3,-3.1) {PostgreSQL (port 5432),\\historian na DRBD};
+  \node[usl] (wp) at (5.3,-4.3) {\texttt{write\_probe.py} (T8):\\zapis i~\texttt{fsync} na DRBD};
+  \node[grp, fit=(vip)(mq)(pg)(wp)] (wa) {};
+  \node[tyt] at (wa.north west) {węzeł aktywny};
+  \node[nar, text width=3.3cm] (dz) at (10.0,-0.35)
+    {dzienniki systemd obu węzłów:\\\texttt{timeline.sh},\\\texttt{journalctl -t fence\_esp32},\\\texttt{stonith\_admin -{}-history}};
+  \node[nar, text width=3.3cm] (zb) at (10.0,-2.85)
+    {Zabbix:\\okno serwisowe, alarmy,\\stan klastra co 15\,s,\\przerwy zgłoszone przez sondę};
+  \draw[str] (fp.east) -- node[opis, above] {ICMP,\\TCP} (vip.west);
+  \draw[str] (sim.east) -- node[opis, above] {QoS~1} (mq.west);
+  \draw[str] (pr.east) -- node[opis, above] {SQL} (pg.west);
+  \draw[str, cGray] (wa.east |- dz.west) -- (dz.west);
+  \draw[str, cGray] (zb.west) -- node[opis, above] {agent} (wa.east |- zb.west);
+  \draw[str, cGray] (st.south) -- ++(0,-1.35) -| node[opis, pos=0.25, below]
+    {wyniki sondy (pozycje \emph{trapper})} (zb.south);
+\end{tikzpicture}

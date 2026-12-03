@@ -1,0 +1,569 @@
+\chapter{Analiza potrzeb i wymagania}
+\label{chap:wymagania}
+
+Wymagania wobec klastra wynikają z~tego, do czego ma służyć. Punktem wyjścia jest instalacja
+technologii operacyjnej, w~której sterowniki co sekundę publikują pomiary do brokera,
+a~kolektor zapisuje je w~historianie. Skalę potrzeb wyznacza liczba urządzeń, przyjęta na
+trzech poziomach: 10, 100 i~1000. Z~potrzeb oraz z~celu i~założeń pracy wynikają wymagania,
+które da się sprawdzić testem albo pomiarem, i~założenia projektowe przyjęte z~góry.
+
+\section{Odbiorca i~scenariusz użycia}
+\label{sec:02-scenariusz}
+
+Odbiorcą klastra jest instalacja z~pogranicza informatyki i~technologii operacyjnej
+(\acs{ot}) w~postaci znanej autorowi z~praktyki zawodowej. Sterowniki obiektowe (\acs{plc})
+co sekundę publikują pomiary wielkości procesowych, np. temperatury, ciśnienia i~przepływu,
+do brokera komunikatów \ac{mqtt}~\cite{mqtt-spec}, a~kolektor odbiera wiadomości z~brokera
+i~zapisuje je w~historianie, z~którego korzystają wizualizacja procesu, raporty i~monitoring
+(rysunek~\ref{fig:02-scenariusz}). Instalacja nie ma za to całodobowego dyżuru administratora
+ani budżetu na serwery z~kontrolerem zarządzającym (\acs{bmc}) i~na trzeci pełny węzeł. Klaster ma zatem reagować na awarie samodzielnie, działać na sprzęcie biurowym
+i~otrzymywać trzeci głos kworum od arbitra, który tylko głosuje i~nie uruchamia usług.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/02-scenariusz}
+\caption[Scenariusz użycia: instalacja OT z~historianem]{Scenariusz użycia: instalacja OT
+z~historianem. Składniki usługi głównej wyróżniono wypełnieniem, planowane rozszerzenia ramką
+przerywaną (opracowanie własne)}
+\label{fig:02-scenariusz}
+\end{figure}
+
+Urządzenia obiektowe publikują pomiary z~potwierdzeniem odbioru (\acs{qos}~1, dostarczanie
+„co najmniej raz”~\cite{mqtt-spec}) i~nadają im numery kolejne. Pomiary niepotwierdzone
+przechowują w~buforze o~pojemności 600 pomiarów (10~min pracy) i~dosyłają je po przywróceniu
+połączenia z~brokerem (ang.~\emph{store-and-forward}), więc przerwa usługi krótsza niż 10~min
+nie powoduje strat u~źródła. Do historiana trafiają wtedy wszystkie pomiary, o~ile klaster nie
+zgubi tych, których odbiór broker już potwierdził (punkt~\ref{sec:02-niezawodnosc}).
+
+Na usłudze \acs{ot} sprawdzano klaster w~testach awarii węzłów, łączy i~zasilania oraz
+w~testach wydajnościowych (rozdział~\ref{chap:testy-awarii}), ponieważ numery kolejne
+pomiarów pozwalają rozliczyć każdy pomiar. Planowane rozszerzenia
+z~rysunku~\ref{fig:02-scenariusz}, czyli serwer plików z~kopiami zapasowymi i~maszyna
+wirtualna z~warstwą \acs{hmi}, wyznaczają jednak zapas pamięci operacyjnej i~miejsca na dysku. Monitoring (Zabbix) działa poza
+klastrem, ponieważ system monitorujący sam siebie nie wysłałby alarmu o~własnej awarii.
+
+\section{Inwentaryzacja zasobów}
+\label{sec:02-inwentaryzacja}
+
+Klaster zbudowano z~elementów otrzymanych nieodpłatnie, wypożyczonych, posiadanych wcześniej
+i~kupionych (tabela~\ref{tab:02-inwentaryzacja}). Kwoty elementów kupionych pochodzą
+z~dowodów zakupu.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Inwentaryzacja zasobów]{Inwentaryzacja zasobów: elementy laboratorium, ich
+pochodzenie i~koszt dla projektu; stan na 20.10.2026~r. (opracowano na podstawie
+zestawienia kosztów projektu i~dowodów zakupu)}
+\label{tab:02-inwentaryzacja}
+\begin{tabularx}{\textwidth}{@{}P{3.0cm} L P{3.0cm} r@{}}
+\toprule
+\textbf{Element} & \textbf{Model} & \textbf{Pochodzenie} & \textbf{Koszt [zł]}\\
+\midrule
+Węzeł node1
+  & Dell OptiPlex 990 SFF, Intel Core i5-2400, 12\,GB RAM, SSD 240\,GB
+  & otrzymany nieodpłatnie & 0\\
+\liniaWiersza
+Węzeł node2
+  & Dell OptiPlex 9010 SFF, Intel Core i5-3570, 12\,GB RAM, SSD 240\,GB
+  & otrzymany nieodpłatnie & 0\\
+\liniaWiersza
+Karty sieciowe 2,5\,GbE
+  & 2\,$\times$ TP-Link TX201 (\acs{PCIe}, Realtek RTL8125)
+  & kupione & 199,98\\
+\liniaWiersza
+Przełącznik
+  & Cisco Catalyst C1000-24T-4G-L
+  & wypożyczony z~uczelni & 0\\
+\liniaWiersza
+Arbiter kworum
+  & Raspberry~Pi~4 z~kartą microSD
+  & wypożyczony z~uczelni & 0\\
+\liniaWiersza
+Router
+  & TP-Link ER605~v2
+  & własny, sprzed projektu & 0\\
+\liniaWiersza
+Pozostałe przewody sieciowe
+  & przewody krosowe
+  & własne & 0\\
+\liniaWiersza
+Stacja administratora
+  & komputer PC z~systemem Arch Linux; maszyna wirtualna z~serwerem Zabbix
+  & własne & 0\\
+\liniaWiersza
+Urządzenie \acs{stonith}
+  & ESP32 DevKit~V1, moduł Ethernet W5500, moduł przekaźników HW-279, elementy bierne,
+    przewody
+  & części kupione, montaż własny & 173,68\\
+\midrule
+\textbf{Razem} & & & \textbf{373,66}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Potrzeby użytkownika}
+\label{sec:02-potrzeby}
+
+Potrzeby użytkownika dzielą się na obliczeniowe, pamięciowe, sieciowe i~niezawodnościowe. Ich skalę wyznacza liczba urządzeń, dla której przyjęto trzy wartości
+różniące się o~rząd wielkości (tabela~\ref{tab:02-obciazenie}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Skale obciążenia usługi OT]{Skale obciążenia usługi OT. Parametry wspólne: pomiar
+co 1\,s, QoS~1, bufor urządzenia 600 pomiarów (10\,min) (opracowanie własne)}
+\label{tab:02-obciazenie}
+\begin{tabularx}{\textwidth}{@{}L P{2.3cm} P{2.3cm} P{2.3cm}@{}}
+\toprule
+\textbf{Wielkość} & \textbf{10 urządzeń} & \textbf{100 urządzeń} & \textbf{1000 urządzeń}\\
+\midrule
+Pomiary na sekundę & 10 & 100 & 1000\\
+\liniaWiersza
+Pomiary na dobę & 864\,000 & 8\,640\,000 & 86\,400\,000\\
+\liniaWiersza
+Jednoczesne połączenia z~brokerem & 10 & 100 & 1000\\
+\liniaWiersza
+Rola w~pracy & praca ciągła między testami & konfiguracja bazowa testów & górna granica obciążenia\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Potrzeby obliczeniowe dotyczą jednego węzła, który w~układzie aktywny--pasywny przejmuje po
+awarii całe obciążenie:
+\begin{itemize}
+\item przyjęcie do 1000 pomiarów na sekundę od 1000 urządzeń połączonych jednocześnie
+  z~brokerem; liczba połączeń zbliża się do domyślnego limitu 1024 otwartych plików procesu
+  brokera, który trzeba podnieść w~konfiguracji;
+\item zapas mocy obliczeniowej na przejęcie usługi, czyli start historiana (po awarii z~odtworzeniem
+  dziennika transakcji), brokera i~kolektora, ponowne połączenia wszystkich urządzeń i~zapis
+  zaległości dosłanych z~ich buforów.
+\end{itemize}
+
+Potrzeby pamięciowe obejmują pamięć operacyjną i~pamięć masową:
+\begin{itemize}
+\item pamięć operacyjna jednego węzła mieści system, stos klastra, historian, kolektor
+  i~broker, którego kolejka przy przerwie w~pracy kolektora może urosnąć do miliona
+  wiadomości (ok.~17~min pracy 1000 urządzeń);
+\item dane stanowe wszystkich usług (historian, pliki trwałości brokera), leżą w~jednym miejscu, przenoszonym razem z~usługą;
+\item zapis potwierdzony aplikacji nie może zniknąć przy przejęciu. Kolektor zapisuje
+  pomiary partiami (do 500 wiadomości albo co 100\,ms, czyli ok.~10 zatwierdzeń transakcji
+  na sekundę), dlatego opóźnienie zatwierdzenia transakcji, które czeka na utrwalenie danych,
+  musi być krótsze niż 100\,ms okresu partii.
+\end{itemize}
+
+Potrzeby sieciowe wynikają z~czterech rodzajów ruchu:
+\begin{itemize}
+\item ruch klientów (urządzeń, wizualizacji, monitoringu) dzięki buforom urządzeń znosi
+  przerwy krótsze niż 10~min i~wymaga jednego adresu usługi, niezależnego od węzła, na~którym
+  usługa działa;
+\item brak komunikacji członkostwa klastra przez czas tokenu Corosync (w~klastrze 3000\,ms)
+  oznacza dla węzła utratę partnera;
+\item replikacja synchroniczna leży na ścieżce każdego zatwierdzenia transakcji. Opóźnienie
+  łącza wydłuża zapis, a~łącze 1\,Gb/s (najwyżej 125\,MB/s) ograniczyłoby zapis sekwencyjny,
+  który na lokalnym dysku SSD węzła osiąga 482\,MB/s;
+\item ruch sterujący, czyli połączenia z~arbitrem kworum i~z~urządzeniem \acs{stonith}, musi
+  docierać z~obu węzłów.
+\end{itemize}
+
+Potrzeby niezawodnościowe wynikają z~różnej wagi skutków przerwy w~pracy serwera:
+\begin{itemize}
+\item kompletność danych ma pierwszeństwo przed dostępnością, gdyż pomiaru z~minionej chwili nie
+  da się powtórzyć, a~luka w~archiwum podważa raporty i~analizę zdarzeń;
+\item sterowniki prowadzą proces samodzielnie i~przerwa usługi go nie zatrzymuje, a~bufory
+  urządzeń mieszczą 10~min pomiarów; długość przerwy ogranicza cel dostępności;
+\item awaria jednego komputera, łącza lub przełącznika nie może wymagać obecności
+  administratora, który dowiaduje się o~niej z~powiadomienia;
+\item planowane prace, np. aktualizacje systemu, wymagają przeniesienia usługi na drugi węzeł
+  bez utraty danych;
+\item po naprawie węzła klaster wraca do pracy z~dwiema kopiami danych bez ręcznego
+  kopiowania.
+\end{itemize}
+
+\section{Wymagania}
+\label{sec:02-wymagania}
+
+Wymagania przekładają potrzeby z~podrozdziału~\ref{sec:02-potrzeby} oraz cel i~założenia pracy
+na własności, które można sprawdzić testem albo pomiarem. Tabela~\ref{tab:02-wymagania} podaje
+je z~identyfikatorami i~źródłem. Sześć wymagań wynika z~celu i~założeń pracy, a~w~czterech z~nich
+analiza doprecyzowała albo zmieniła sposób realizacji założenia.
+
+{\footnotesize
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}P{0.8cm} P{9.0cm} P{1.6cm} P{2.5cm}@{}}
+\caption[Wymagania wobec klastra]{Wymagania wobec klastra. W~kolumnie „Źródło” Z oznacza
+cel lub założenie pracy (tabela~\ref{tab:01-zalozenia}), A analizę w~tym rozdziale; kolumna „Weryfikacja” podaje sposób sprawdzenia wymagania
+(opracowanie własne)}
+\label{tab:02-wymagania}\\
+\toprule
+\textbf{Id} & \textbf{Wymaganie} & \textbf{Źródło} & \textbf{Weryfikacja}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Id} & \textbf{Wymaganie} & \textbf{Źródło} & \textbf{Weryfikacja}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+\multicolumn{4}{@{}l}{\textit{Obliczeniowe i~pamięciowe}}\\
+W1 & Każdy węzeł samodzielnie obsługuje wszystkie usługi klastra (układ aktywny--pasywny);
+     zasobów obu węzłów nie sumuje się.
+   & Z, A & pomiar\\
+\liniaWiersza
+W2 & Usługa OT przyjmuje do 1000 pomiarów na sekundę (60\,000 na minutę) bez strat,
+     z~opóźnieniem zapisu w~historianie poniżej 0,5\,s.
+   & A & pomiar\\
+\liniaWiersza
+W3 & Węzeł przejmujący ma zapas mocy obliczeniowej na start usług, odtworzenie bazy, ponowne połączenia
+     wszystkich urządzeń i~opróżnienie zaległości, tak że przerwa usługi mieści się w~progu W14.
+   & A & pomiar\\
+\liniaWiersza
+W4 & Pamięć operacyjna jednego węzła mieści jednocześnie system, stos klastra i usługę OT.
+   & A & pomiar\\
+\liniaWiersza
+W5 & Dane stanowe wszystkich usług leżą na jednym woluminie replikowanym o~tej samej
+     pojemności na obu węzłach; zapis jest potwierdzany po utrwaleniu na obu węzłach;
+     wolumin mieści co najmniej miesiąc pomiarów w~konfiguracji bazowej (100 urządzeń).
+   & Z, A & przegląd konfiguracji, pomiar\\
+\liniaWiersza
+\multicolumn{4}{@{}l}{\textit{Sieciowe}}\\
+W6 & Replikacja biegnie wydzielonym łączem bezpośrednim między węzłami o~przepustowości co
+     najmniej 1\,Gb/s (zalecane 2,5 lub 10\,GbE).
+   & A & pomiar\\
+\liniaWiersza
+W7 & Komunikacja klastra ma dwie niezależne drogi; awaria jednego łącza, karty sieciowej lub
+     przełącznika nie rozdziela węzłów i~nie wywołuje ogradzania.
+   & A & test awarii\\
+\liniaWiersza
+W8 & Klienci łączą się z~usługą przez jeden stały adres (\acs{vip}), niezależny od węzła,
+     na którym działa usługa.
+   & A & test awarii\\
+\liniaWiersza
+W9 & Trzeci głos kworum daje arbiter poza węzłami, osiągalny z~obu węzłów; jego awaria nie
+     przerywa usługi.
+   & Z, A & test awarii\\
+\liniaWiersza
+\multicolumn{4}{@{}l}{\textit{Niezawodnościowe}}\\
+W10 & Niesprawny lub niedostępny węzeł zostaje odizolowany od zasobów współdzielonych
+      (ogrodzony), zanim drugi węzeł je przejmie; wymagania szczegółowe F1--F7.
+    & Z & test awarii\\
+\liniaWiersza
+W11 & Żadna pojedyncza awaria (węzła, łącza, przełącznika, arbitra, urządzenia \acs{stonith})
+      nie prowadzi do jednoczesnej pracy dwóch węzłów aktywnych.
+    & A & test awarii\\
+\liniaWiersza
+W12 & RPO bloków równe 0: przejęcie nie traci żadnego zapisu potwierdzonego przez wolumin
+      replikowany.
+    & A & test awarii, pomiar\\
+\liniaWiersza
+W13 & RPO aplikacji równe 0 przy przełączeniu kontrolowanym; przy awarii węzła straty
+      ograniczone do pomiarów z~okna między potwierdzeniem urządzeniu a~zapisem w~historianie.
+    & A & pomiar\\
+\liniaWiersza
+W14 & Przejęcie po awarii jest automatyczne, a~przerwa usługi mieści się w~dobowym budżecie
+      niedostępności celu \acs{sla} 99,9\,\% (86,4\,s, mniej niż 10\,min pojemności bufora
+      urządzeń); przełączenie kontrolowane przebiega bez ogradzania i~krócej niż
+      awaryjne.
+    & A & pomiar\\
+\liniaWiersza
+W15 & Gdy ogrodzenia nie da się potwierdzić, klaster wstrzymuje przejęcie usług.
+    & A & test awarii\\
+\liniaWiersza
+W16 & Ogrodzony węzeł pozostaje wyłączony do decyzji administratora; po jego powrocie
+      redundancja danych odtwarza się automatycznie.
+    & A & test awarii\\
+\liniaWiersza
+\multicolumn{4}{@{}l}{\textit{Monitoring, pomiary i~eksploatacja}}\\
+W17 & Administrator dostaje powiadomienie o~awarii (realizacja: alarmy e-mail z~systemu
+      monitoringu).
+    & Z, A & test powiadomień\\
+\liniaWiersza
+W18 & Awarie zasilania i~sieci można wywołać w~kontrolowany sposób, a~czas niedostępności
+      usług i~obciążenie węzłów zmierzyć od strony klienta i~w~węzłach.
+    & Z & przegląd stanowiska\\
+\liniaWiersza
+W19 & Koszt sprzętu nie przekracza 3000\,zł na węzeł; sprzęt jest energooszczędny.
+    & A & zestawienie kosztów\\
+\liniaWiersza
+W20 & Oprogramowanie pochodzi z~pakietów dystrybucji i~korzysta z~gotowych agentów zasobów
+      (poza własnym kodem projektu); obce oprogramowanie spoza pakietów jest dopuszczalne
+      tylko wewnątrz maszyny wirtualnej.
+    & A & przegląd konfiguracji\\
+\end{longtable}
+}
+
+\subsection{Wymagania obliczeniowe, pamięciowe i~sieciowe}
+\label{sec:02-obliczeniowe}
+
+W~zastosowanym rozwiązaniu potwierdzanie zapisu po utrwaleniu na obu węzłach zapewnia
+protokół~C systemu \ac{drbd}~\cite{drbd-guide}. Pojemność woluminu replikowanego oszacowano
+z~pomiaru z~18.10.2026~r., kiedy 1\,908\,077 pomiarów zajmowało w~tabeli historiana wraz
+z~indeksami 526\,MB, czyli średnio ok.~276\,B na pomiar. Przy 10, 100 i~1000 urządzeniach historian
+rośnie o~ok.~0,24, 2,4 i~24\,GB na dobę, a~system plików woluminu (155\,GiB) mieści dane
+z~ok.~23~miesięcy, 70 albo 7 dni pracy. Praca ciągła z~1000 urządzeń wymagałaby archiwizacji
+starszych danych poza klastrem. Tej skali użyto tylko w~krótkich testach i~archiwizacji nie
+wdrożono.
+
+Replikacja przebiega wydzielonym łączem bezpośrednim, które nie dzieli przepustowości z~ruchem
+klientów i~nie zależy od przełącznika. Komunikacja klastra ma drugą drogę, ponieważ~ogrodzenie
+sprawnego węzła po awarii jednego z przewodów też byłoby przerwą usługi. W~klastrze dwuwęzłowym
+każdy z serwerów ma połowę głosów i~podział rozstrzyga dopiero trzeci głos, który daje arbiter
+poza węzłami~\cite{vanvugt2014,corosync-qdevice}.
+
+\subsection{Wymagania niezawodnościowe oraz progi RPO i~RTO}
+\label{sec:02-niezawodnosc}
+
+Niezawodność opisano dwiema miarami. \ac{rpo} określa, ile danych wolno utracić przy awarii,
+czyli jak daleko w~przeszłość cofa się stan odtworzony po przejęciu. \ac{rto} określa, jak
+długo usługa może być niedostępna od chwili awarii do wznowienia działania. Pierwsza miara
+dotyczy czasu przed awarią, druga czasu po niej (rysunek~\ref{fig:02-rpo-rto}). Progi
+RPO i~RTO w~tabeli~\ref{tab:02-wymagania} przyjęto przed projektem na podstawie scenariusza użycia.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/02-rpo-rto}
+\caption[RPO i~RTO na osi czasu oraz ich znaczenie w~scenariuszu OT]{RPO i~RTO na osi czasu
+(u~góry) oraz ich znaczenie w~scenariuszu OT (wiersze poniżej osi). Długości odcinków są
+umowne (opracowanie własne)}
+\label{fig:02-rpo-rto}
+\end{figure}
+
+Okno ryzyka, w~którym przy awarii węzła dopuszcza się stratę pomiarów, wynika z~budowy usługi. Broker potwierdza urządzeniu pomiar po jego
+odebraniu, a~kolektor zapisuje go w~historianie dopiero z~najbliższą partią, więc pomiar
+potwierdzony, ale jeszcze niezapisany, istnieje tylko w~pamięci brokera i~kolektora. Nagła
+awaria węzła może go zniszczyć. Replikacja bloków nie traci wtedy niczego, a~strata jest rzędu
+jednej partii kolektora. Warianty bez potwierdzeń (\acs{qos}~0) i~bez bufora
+w~urządzeniach pozostają poza wymaganiem i~służą w~testach jako punkt
+odniesienia. Próg przerwy usługi przy awarii węzła wynika z~celu \acs{sla} 99,9\,\%
+w~rozliczeniu dobowym (86,4\,s), przyjętego także w~monitoringu klastra.
+
+Bezpieczeństwo danych ma pierwszeństwo przed dostępnością. Gdy ogrodzenia nie da się
+potwierdzić, klaster wstrzymuje przejęcie usług. Ogrodzony węzeł pozostaje wyłączony do~decyzji
+administratora, żeby uszkodzony komputer nie wracał sam do klastra i~nie wywoływał kolejnych
+ogrodzeń.
+
+\subsection{Wymagania dotyczące monitoringu, pomiarów i~eksploatacji}
+\label{sec:02-eksploatacja}
+
+Założenie trzecie przewiduje powiadamianie o~awariach przez integrację mikrokontrolera
+z~\ac{api} wybranej aplikacji, np. komunikatora WhatsApp. Urządzenie \acs{stonith} zna jednak
+wyłącznie własne akcje i~nie obserwuje stanu kworum, replikacji ani usług, więc większości
+awarii by nie zgłosiło. Jego oprogramowanie nie obsługuje \ac{tls}, a~samo urządzenie nie ma dostępu do Internetu. Powiadomienia
+wysyła więc system monitoringu, który obserwuje cały klaster~\cite{nemeth2017,zabbix-manual},
+w~postaci alarmów e-mail. Integracja z~komunikatorem pozostaje możliwym rozszerzeniem.
+
+Stanowisko badawcze mierzy czas niedostępności jako dostępność portów usługi pod
+adresem \acs{vip}, a~straty danych bilansem numerów kolejnych pomiarów w~dziennikach urządzeń
+i~w~historianie, niezależnie od raportów samego klastra.
+
+Instalacja docelowa nie ma serwerowni ani budżetu na serwery, dlatego sprzęt ma być tani
+i~energooszczędny. Producent podaje dla obu węzłów w~obudowie SFF zasilacz o~mocy znamionowej
+240\,W~\cite{dell-optiplex990-guidebook,dell-optiplex9010-sff}, a~dla OptiPlex 990 także
+sprawność zasilacza 87--90\,\% i~pobór w~stanie czuwania poniżej
+1\,W~\cite{dell-optiplex990-guidebook}. Rzeczywisty pobór mocy węzłów wynosił średnio 47~W w trakcie normalnej pracy oraz średnio 73~W w trakcie przejmowania usługi VIP po~awarii drugiego węzła. Pomiary wykonano miernikiem poboru mocy~z gniazdka.
+Wymaganie oprogramowania z~pakietów dystrybucji wyklucza kontenery i~ręcznie pobierane pliki
+binarne. Wyjątkiem jest własny kod
+powstały w~ramach pracy (agent urządzenia \acs{stonith}, kolektor usługi \acs{ot}), objęty
+testami projektu.
+
+\subsection{Wymagania wobec mechanizmu ogradzania}
+\label{sec:02-fencing}
+
+Pacemaker z~włączonym ogradzaniem (\textit{stonith-enabled=true}) wstrzymuje odtwarzanie zasobów
+utraconego węzła, dopóki agent ogradzający nie zgłosi
+sukcesu~\cite{pacemaker-fencing,vanvugt2014}. \acs{drbd} z~ustawieniem
+\textit{fencing}~\textit{resource-and-stonith} wstrzymuje zapisy do potwierdzenia blokady
+partnera~\cite{drbd-guide}. Od urządzenia \acs{stonith} zależą zatem bezpieczeństwo danych
+i~dostępność. Węzły nie mają kontrolera \acs{bmc} obsługiwanego przez \ac{ipmi}, a~drugie
+założenie pracy przesądza o~budowie urządzenia \acs{stonith} na mikrokontrolerze ESP32.
+Wymaganie ogradzania niesprawnego węzła rozwija tabela~\ref{tab:02-fencing}.
+
+{\footnotesize
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}P{0.7cm} P{6.6cm} P{7.0cm}@{}}
+\caption[Wymagania wobec mechanizmu ogradzania]{Wymagania wobec mechanizmu ogradzania
+(opracowanie własne)}
+\label{tab:02-fencing}\\
+\toprule
+\textbf{Id} & \textbf{Wymaganie} & \textbf{Uzasadnienie}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Id} & \textbf{Wymaganie} & \textbf{Uzasadnienie}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+F1 & Niezależność od stanu ogradzanego węzła. Urządzenie wyłącza także węzeł
+     zawieszony, bez sieci i~bez działającego systemu operacyjnego.
+   & Ogradzanie jest potrzebne, gdy węzeł nie odpowiada; metoda wymagająca jego współpracy
+     zawodzi właśnie wtedy.\\
+\liniaWiersza
+F2 & Potwierdzenie skutku. Agent zgłasza sukces dopiero po sprawdzeniu, że węzeł
+     przestał odpowiadać.
+   & Fałszywy sukces uruchomiłby usługę obok działającego węzła (W11); porażka tylko
+     wstrzymuje przejęcie (W15).\\
+\liniaWiersza
+F3 & Brak fałszywych impulsów. Włączenie zasilania, restart albo błąd urządzenia
+     nie mogą wcisnąć przycisku zasilania.
+   & Samoczynny impuls wyłączyłby sprawny węzeł aktywny; stany przejściowe przy starcie
+     mikrokontrolera nie mogą sterować przekaźnikami.\\
+\liniaWiersza
+F4 & Ograniczony czas impulsu. Przekaźnik nie pozostaje załączony na stałe, nawet
+     gdy zawiesi się logika sterująca.
+   & Trwale wciśnięty przycisk nie pozwala ponownie włączyć węzła.\\
+\liniaWiersza
+F5 & Uwierzytelnienie. Polecenia są przyjmowane tylko z~poprawnym tokenem.
+   & Wyłączenie węzła jest operacją uprzywilejowaną.\\
+\liniaWiersza
+F6 & Standardowy interfejs. Pacemaker obsługuje urządzenie przez agenta zgodnego
+     z~Fence~Agent~API~\cite{fence-agent-api}.
+   & Urządzenie można sprawdzać narzędziami klastra i~łączyć z~innymi mechanizmami w~poziomy
+     ogradzania bez zmian w~Pacemakerze.\\
+\liniaWiersza
+F7 & Łączność przewodowa. Kanał sterowania nie zależy od sieci bezprzewodowej.
+   & Sieć bezprzewodowa zależy od punktu dostępowego i~warunków radiowych; zanik łączności
+     wydłużyłby przerwę usługi (W14).\\
+\end{longtable}
+}
+
+Urządzenie emuluje przycisk zasilania i~nie zna stanu komputera, a~skutek impulsu od~tego
+stanu zależy. Działający węzeł zostaje wyłączony, a~wyłączony najpierw się włącza i~dopiero
+dalsze przytrzymanie przycisku wyłącza go ponownie. Potwierdzenie skutku musi więc pochodzić
+z~obserwacji węzła. Wymóg łączności przewodowej przesądził o~wyborze
+przewodowego modułu Ethernet~\cite{esp32-datasheet,w5500-datasheet} zamiast sieci
+bezprzewodowej wbudowanej w~ESP32. Próg przerwy usługi dokłada warunek czasowy. Impuls musi trwać dłużej niż ok.~4\,s, po~których płyta główna wymusza wyłączenie komputera, a~każda dodatkowa sekunda wydłuża przerwę
+usługi.
+
+Wymagania nie obejmują odporności samego urządzenia \acs{stonith} na awarię. Jedno urządzenie
+obsługuje oba węzły. Jego awaria nie przerywa usługi, dopóki oba węzły działają, ale jeśli
+w~tym czasie ulegnie awarii węzeł, klaster wstrzymuje przejęcie do przywrócenia
+urządzenia. Drugi, niezależny poziom ogradzania pozostaje kierunkiem rozwoju.
+
+\newpage
+\subsection{Wymagania sprzętowe i~budżet}
+\label{sec:02-sprzet}
+\label{sec:02-kosztorys}
+
+Prototyp klastra na dwóch maszynach wirtualnych (Ubuntu Server 24.04, po dwa procesory
+wirtualne, 2\,GB pamięci i~20\,GB dysku) przenosił adres \acs{vip} już przy tych zasobach.
+O~wymaganiach wobec węzłów decydują więc usługi i~replikacja (tabela~\ref{tab:02-wezly}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Wymagania wobec węzłów a~węzły zastosowane]{Wymagania wobec węzłów a~węzły
+zastosowane (opracowano na podstawie dokumentacji projektu i~odczytu
+z~systemu)}
+\label{tab:02-wezly}
+\begin{tabularx}{\textwidth}{@{}P{2.1cm} P{3.1cm} P{3.4cm} L@{}}
+\toprule
+\textbf{Parametr} & \textbf{Minimum} & \textbf{Zalecane} & \textbf{Zastosowane (node1 / node2)}\\
+\midrule
+Procesor
+  & 4 rdzenie, 8 wątków, x86-64; Intel 8.~generacji lub AMD Ryzen 3000 lub nowszy
+  & 6--8 rdzeni, wirtualizacja sprzętowa (VT-x, AMD-V)
+  & Intel Core i5-2400, 3,10\,GHz / Core i5-3570, 3,40\,GHz; 4 rdzenie i~4 wątki; vPro\\
+\liniaWiersza
+Pamięć
+  & 8\,GB DDR4
+  & 16--32\,GB z~korekcją błędów (\acs{ecc})
+  & 12\,GB, bez \acs{ecc}\\
+\liniaWiersza
+Dysk systemowy
+  & SSD 120\,GB
+  & NVMe 256\,GB
+  & SSD SATA Kingston A400 240\,GB (bez pamięci podręcznej DRAM), wspólny dla systemu
+    i~replikacji\\
+\liniaWiersza
+Dysk pod replikację
+  & osobny SSD, co najmniej 240\,GB
+  & NVMe lub SSD 500\,GB, ten sam model na obu węzłach
+  & partycja 158,5\,GiB dysku systemowego, jednakowa na obu węzłach; system plików 155\,GiB\\
+\liniaWiersza
+Sieć
+  & 2 karty 1\,GbE
+  & 3 karty 1\,GbE albo 2 karty 1\,GbE i~karta 2,5 lub 10\,GbE
+  & Intel 82579LM 1\,GbE (wbudowana) i~TP-Link TX201 2,5\,GbE (\acs{PCIe})\\
+\liniaWiersza
+Zasilanie
+  & nie określono
+  & zasilacz awaryjny (\acs{ups})
+  & bez zasilacza awaryjnego\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Dalsza analiza dodała trzy wymagania. Węzeł musi mieć na płycie głównej złącze przycisku
+zasilania, do którego przewody przekaźnika da się przyłączyć bez lutowania, oraz
+gniazdo \acs{PCIe} na kartę 2,5\,GbE, ponieważ w~komputerach typu mini drugą kartę sieciową można dołączyć
+tylko przez USB. Trzeba też znać ustawienie płyty głównej określające zachowanie po powrocie
+zasilania (\emph{AC Recovery}), od którego zależy, czy węzeł po zaniku zasilania uruchomi się
+sam. Węzły z~inwentaryzacji mają takie złącze i~gniazda \acs{PCIe}, a~ich procesory vPro
+obsługują sprzętowo \textit{Intel} \ac{amt}. Procesor, wspólny dysk systemu i~replikacji oraz pamięć
+bez \acs{ecc} nie spełniają wymagań zalecanych. Przyjęto to, ponieważ węzły otrzymano
+nieodpłatnie, a~wystarczalność ich zasobów dla usług sprawdzono
+w~testach obciążenia.
+
+Rozważono pięć klas komputerów, z~cenami orientacyjnymi za sztukę: serwery
+poleasingowe z~\acs{bmc} i~pamięcią \acs{ecc} (2000--4000\,zł), nowe mini PC z~dwoma portami
+10\,GbE (4500--6000\,zł), używane biurowe mini PC (600--900\,zł), mini PC z~procesorem N100 lub
+N305 i~czterema portami 2,5\,GbE sprowadzane z~Chin (600--1500\,zł) oraz cienkie klienty
+(200--400\,zł). Serwery są energochłonne i~duże, a~gotowy kontroler \acs{bmc} czyniłby własne urządzenie \acs{stonith} zbędnym.
+Najtańszym wariantem spełniającym wymagania sieciowe były dwa używane mini PC z~adapterami USB 2,5\,GbE
+i~dyskami SSD pod replikację (ok.~2100\,zł za oba węzły). Drugie łącze przez USB było jednak powodem dodania wymagania gniazda \acs{PCIe}. Kosztorys wariantów wynosił od ok.~1600\,zł (przełącznik niezarządzalny) do~ok.~10\,590\,zł (cały sprzęt nowy) i~obejmował
+zasilacz awaryjny oraz osobny zestaw ESP32 z~przekaźnikami dla każdego węzła (210\,zł za oba).
+Wydatki wyniosły 373,66\,zł (tabela~\ref{tab:02-inwentaryzacja}), ponieważ węzły, przełącznik i~arbiter
+nie wymagały zakupu, a~jedno dwukanałowe urządzenie \acs{stonith} dla obu węzłów kosztowało
+173,68\,zł.
+
+\section{Założenia projektowe}
+\label{sec:02-zalozenia}
+
+Wymagania określają, co klaster ma robić. Założenia projektowe to warunki i~technologie
+przyjęte z~góry, które projekt klastra traktuje jako dane.
+
+Cztery założenia pracy (tabela~\ref{tab:01-zalozenia}) przyjęto w~następującej
+postaci:
+\begin{itemize}
+\item Klaster ma dwa węzły fizyczne z~replikacją pamięci masowej i~zewnętrzny arbiter
+  kworum (założenie~1).
+\item Węzły ogradza autorskie urządzenie \acs{stonith} na mikrokontrolerze ESP32
+  (założenie~2).
+\item O~awariach powiadamiają alarmy e-mail systemu monitoringu zamiast wiadomości wysyłanych
+  przez mikrokontroler do komunikatora (założenie~3, punkt~\ref{sec:02-eksploatacja}).
+\item Awarie zasilania i~sieci wywołuje się w~laboratorium celowo, a~czas niedostępności
+  usług i~obciążenie węzłów mierzy się podczas przełączania (założenie~4).
+\end{itemize}
+
+Przed projektem przyjęto ponadto następujące decyzje brzegowe:
+\begin{itemize}
+\item Klaster ma architekturę bez współdzielonych dysków (ang.~\emph{shared-nothing}). Każdy
+  węzeł ma własny dysk, wspólny stan danych utrzymuje replikacja blokowa, a~klaster nie
+  korzysta z~macierzy dyskowej ani z~dysku sieciowego.
+\item Trzeci głos kworum daje arbiter QDevice, czyli demon \textit{corosync-qnetd} na
+  Raspberry~Pi z~algorytmem \textit{ffsplit}. Klaster ma łącznie trzy głosy.
+\item Replikacja \acs{drbd} działa w~protokole~C i~w~trybie z~jednym węzłem głównym
+  (\emph{single-primary}). Zapis jest potwierdzany po utrwaleniu na obu węzłach, a~wolumin
+  replikowany jest dostępny tylko na węźle aktywnym, ponieważ usługi działają w~jednej instancji.
+\item Oba węzły pracują pod kontrolą Ubuntu Server w~wydaniu z~długim okresem wsparcia
+  (wdrożono 26.04~LTS). Stos klastra tworzą Pacemaker i~Corosync, konfigurowane narzędziem
+  \textit{pcs}.
+\item Urządzenie \acs{stonith} wyłącza węzeł, zwierając przekaźnikiem styki przycisku zasilania
+  na płycie głównej. Jedno urządzenie z~dwoma kanałami obsługuje oba węzły, a~Intel \acs{amt}
+  dostępny w~węzłach pozostaje niewykorzystany.
+\item Węzły łączy sieć \acs{lan} 1\,GbE przez przełącznik i~bezpośredni przewód 2,5\,GbE dla
+  replikacji i~komunikacji klastra. Na tym samym przewodzie sieć \acs{vlan}~100 jest zapasowym
+  łączem węzła z~siecią \acs{lan} przez sąsiedni węzeł (most Open vSwitch z~protokołem \acs{rstp}, ang.~\emph{Rapid Spanning Tree Protocol}).
+\item Obciążeniem testowym jest usługa \acs{ot} (broker Mosquitto, kolektor i~historian
+  w~bazie PostgreSQL) zasilana pomiarami z~symulatora 10, 100 lub 1000 urządzeń
+  uruchamianego na stacji administratora.
+\item Monitoring zapewnia Zabbix w~maszynie wirtualnej na stacji administratora, poza
+  klastrem, i~wysyła powiadomienia pocztą e-mail.
+\item Stanowisko nie ma zasilacza awaryjnego, a~węzły, przełącznik i~urządzenie \acs{stonith} są
+  zasilane wprost z~sieci elektrycznej. Zanik zasilania pojedynczego węzła obsługuje
+  ogradzanie, a~zanik zasilania całego stanowiska jest poza zakresem pracy.
+\item \acs{api} \acs{http} urządzenia \acs{stonith} działa bez szyfrowania \acs{tls}. Każde
+  żądanie niesie token w~nagłówku \textit{X-Auth-Token}, przesyłany jawnym tekstem w~sieci
+  \acs{lan} laboratorium.
+\item Koszt sprzętu nie przekracza 3000\,zł na węzeł.
+\end{itemize}

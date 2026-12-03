@@ -1,0 +1,37 @@
+\begin{tikzpicture}[
+  zr/.style={draw=black!70, thick, rounded corners=2pt, fill=cBg, align=left,
+             font=\scriptsize, text width=4.3cm, inner sep=4pt, bezdziel},
+  cel/.style={draw=black!70, thick, rounded corners=2pt, fill=cBgNode, align=left,
+              font=\scriptsize, text width=5.0cm, inner sep=4pt, bezdziel},
+  ]
+  \node[zr] (n0) at (0,4.0)
+    {\textbf{netplan:} \kod{00-direct.yaml}\\
+     \texttt{enp1s0}: \texttt{10.10.10.x/30}, MTU~9000, \texttt{ignore-carrier}; VLAN~100};
+  \node[zr] (n1) at (0,1.8)
+    {\textbf{netplan:} \kod{01-br0.yaml}\\
+     most \texttt{br0} (porty \texttt{eno1} i~\texttt{enp1s0.100}), adres węzła, RSTP włączony,
+     \texttt{hwaddr}};
+  \node[zr] (sk) at (0,-0.5)
+    {\textbf{\kod{rstp-priority.sh}}, \kod{ovs-vsctl}\\
+     \texttt{rstp-priority=61440}; na \texttt{enp1s0.100}: \texttt{rstp-port-auto-edge=false},
+     \texttt{rstp-port-admin-edge=false}};
+  \node[zr] (wo) at (0,-2.7)
+    {\textbf{plik systemd} \kod{20-klaster.conf}\\własny warunek gotowości sieci};
+  \node[cel] (nd) at (7.9,4.0)
+    {\textbf{systemd-networkd}\\pliki \kod{/run/systemd/network/*.network}: adresy, MTU, VLAN,
+     \texttt{ConfigureWithoutCarrier}};
+  \node[cel] (ovt) at (7.9,1.8)
+    {\textbf{baza Open vSwitch} -- wpisy ze znacznikiem netplanu\\
+     usuwane i~odtwarzane przy każdym starcie i~\kod{netplan apply}\\
+     \textcolor{cAlarm}{do 4.10.2026 także priorytet RSTP}};
+  \node[cel, fill=cDirect!10] (ovs) at (7.9,-0.5)
+    {\textbf{baza Open vSwitch} -- wpisy bez znacznika\\trwałe, netplan ich nie zmienia};
+  \node[cel] (wol) at (7.9,-2.7)
+    {\textbf{\texttt{systemd-networkd-wait-online}}\\
+     $\rightarrow$ \texttt{network-online.target} $\rightarrow$ start Corosync};
+  \draw[->, thick] (n0) -- node[opis, above] {\kod{netplan generate}} (nd);
+  \draw[->, thick] (n1) -- node[opis, above] {netplan} (ovt);
+  \draw[->, thick] (n1.north east) -- node[opis, above, sloped] {adres \texttt{br0}} (nd.south west);
+  \draw[->, thick] (sk) -- node[opis, above] {\kod{ovs-vsctl}} (ovs);
+  \draw[->, thick] (wo) -- node[opis, above] {zastępuje warunek netplanu} (wol);
+\end{tikzpicture}

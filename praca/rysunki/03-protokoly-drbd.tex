@@ -1,0 +1,35 @@
+\begin{tikzpicture}[
+    ll/.style={draw=black!70, thick, rounded corners=2pt, fill=cBgNode, align=center,
+               font=\scriptsize, minimum width=2.5cm, minimum height=1.05cm, inner sep=3pt},
+    msg/.style={->, thick, black!80},
+    odp/.style={->, thick, dashed, black!80},
+    et/.style={font=\scriptsize, inner sep=1.5pt},
+    pkt/.style={circle, draw=#1, fill=#1!18, very thick, font=\scriptsize\bfseries,
+                text=#1!70!black, inner sep=0pt, minimum size=4.6mm},
+  ]
+  \node[ll, fill=black!7] (d1) at (0,0)    {dysk lokalny\\węzła głównego};
+  \node[ll]               (p)  at (3.9,0)  {DRBD\\węzeł główny\\(\texttt{Primary})};
+  \node[ll]               (s)  at (8.1,0)  {DRBD\\węzeł zapasowy\\(\texttt{Secondary})};
+  \node[ll, fill=black!7] (d2) at (12.0,0) {dysk lokalny\\węzła zapasowego};
+  \foreach \n in {d1,p,s,d2} {\draw[cGray, dashed] (\n.south) -- ++(0,-3.85);}
+  \node[pkt=cAlarm]  (A) at (3.9,-2.4)  {A};
+  \node[pkt=cRelay]  (B) at (3.9,-2.95) {B};
+  \node[pkt=cDirect] (C) at (3.9,-3.95) {C};
+  \draw[msg] (1.6,-1.12) -- node[et, above] {żądanie zapisu} (3.9,-1.12);
+  \draw[msg] (3.9,-1.6) -- node[et, above] {zapis bloku} (0,-1.6);
+  \draw[msg] (3.9,-1.6) -- node[et, above, sloped] {blok przez sieć (TCP)} (8.1,-2.0);
+  \draw[odp] (0,-2.4) -- node[et, above] {zakończony} (A);
+  \draw[msg] (8.1,-2.15) -- node[et, above] {zapis bloku} (12.0,-2.15);
+  \draw[odp] (8.1,-2.35) -- node[et, below, sloped] {potwierdzenie odbioru} (B);
+  \draw[odp] (12.0,-3.3) -- node[et, above] {zakończony} (8.1,-3.3);
+  \draw[odp] (8.1,-3.45) -- node[et, below, sloped] {potwierdzenie zapisu} (C);
+  \node[pkt=cAlarm]  (lA) at (-1.0,-4.85) {A};
+  \node[pkt=cRelay]  (lB) at (-1.0,-5.4)  {B};
+  \node[pkt=cDirect] (lC) at (-1.0,-5.95) {C};
+  \node[et, anchor=west] at (lA.east) {protokół A: zapis lokalny zakończony, a~blok przekazany
+    do lokalnego bufora nadawczego};
+  \node[et, anchor=west] at (lB.east) {protokół B: dodatkowo węzeł zapasowy potwierdził odbiór
+    bloku do pamięci};
+  \node[et, anchor=west] at (lC.east) {protokół C: dodatkowo węzeł zapasowy potwierdził zapis
+    bloku na dysku};
+\end{tikzpicture}

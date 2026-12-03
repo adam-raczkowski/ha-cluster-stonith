@@ -1,0 +1,8 @@
++-- Desired=Unknown/Install/Remove/Purge/Hold
+|+- Status=Not/Inst/Conf-files/Unpacked/halF-conf/Half-inst/trig-aWait/Trig-pend
+||+ Err?=(none)/Reinst-required (Status,Err: uppercase=bad)
+||| Name           Version         Architecture Description
++++-==============-===============-============-===========================================
+ii  corosync-qnetd 3.0.4-1         arm64        cluster engine quorum device network daemon
+ii  pcs            0.12.1-2ubuntu3 all          Pacemaker Configuration System
+ii  zabbix-agent2  1:7.0.22+dfsg-1 arm64        Zabbix network monitoring solution - agent2

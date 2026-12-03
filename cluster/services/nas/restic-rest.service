@@ -1,0 +1,20 @@
+# restic REST server dla kopii zapasowych (/etc/systemd/system/restic-rest.service, oba węzły).
+# Uruchamia go Pacemaker (zasób nas_restic), nie systemd przy starcie: unit nie ma [Install].
+# --append-only: klient może dopisywać kopie, ale nie usunie ani nie nadpisze starych
+# (ochrona przed ransomware na stacji). Usuwanie starych kopii (forget/prune) robi się
+# na węźle, lokalnym dostępem do /mnt/drbd/restic.
+[Unit]
+Description=restic REST server (zasób klastra nas_restic)
+After=network-online.target
+RequiresMountsFor=/mnt/drbd
+
+[Service]
+User=restic
+Group=restic
+ExecStart=/usr/bin/rest-server --path /mnt/drbd/restic --listen 192.168.0.50:8000 \
+    --append-only --private-repos --htpasswd-file /mnt/drbd/restic/.htpasswd
+Restart=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/mnt/drbd/restic
+PrivateTmp=yes

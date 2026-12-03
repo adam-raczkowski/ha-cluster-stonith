@@ -1,0 +1,18 @@
+\begin{tikzpicture}[
+  scale=0.92, transform shape,
+  st/.style={draw=black!75, thick, circle, minimum size=1.75cm, align=center,
+             font=\small, fill=white, inner sep=1pt},
+  ]
+  \node[st] (idle) at (0,0) {Idle\\{\scriptsize LOW}};
+  \node[st, fill=cRelay!22] (press) at (4.4,0) {Press\\{\scriptsize HIGH}};
+  \node[st] (pause) at (8.8,0) {Pause\\{\scriptsize LOW}};
+  \node[st, fill=cRelay!22] (press2) at (13.2,0) {Press2\\{\scriptsize HIGH}};
+  \draw[->, thick] (idle) to[bend left=24] node[opis, above]
+    {akcja przyjęta (202):\\\texttt{seq} + 1} (press);
+  \draw[->, thick] (press) to[bend left=24] node[opis, below]
+    {\texttt{off}: po 8000\,ms\\\texttt{on}: po 400\,ms} (idle);
+  \draw[->, thick] (press) -- node[opis, above] {\texttt{reboot}:\\po 8000\,ms} (pause);
+  \draw[->, thick] (pause) -- node[opis, above] {po 5000\,ms} (press2);
+  \draw[->, thick] (press2) to[bend left=50] node[opis, below, pos=0.45]
+    {po 400\,ms: koniec akcji \texttt{reboot}} (idle);
+\end{tikzpicture}

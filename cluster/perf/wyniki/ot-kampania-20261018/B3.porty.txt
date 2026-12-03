@@ -1,0 +1,14 @@
+Pomiar co 0.2 s, próg 0.5 s: vip=192.168.0.50, node1=192.168.0.10, node2=192.168.0.11, mqtt=tcp:192.168.0.50:1883, pgsql=tcp:192.168.0.50:5432
+vip (192.168.0.50): przerwa 28.08 s, utracone 134, od 22:30:35.467 do 22:31:03.549
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000140
+mqtt (192.168.0.50:1883): przerwa 28.07 s, utracone 139, od 22:30:35.479 do 22:31:03.553
+pgsql (192.168.0.50:5432): przerwa 28.07 s, utracone 139, od 22:30:35.480 do 22:31:03.554
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000108
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000086
+
+Podsumowanie (przerwy dłuższe niż próg):
+  vip: 1 przerw, najdłuższa 28.08 s
+  node1: 0 przerw, najdłuższa 0.00 s
+  node2: 0 przerw, najdłuższa 0.00 s
+  mqtt: 1 przerw, najdłuższa 28.07 s
+  pgsql: 1 przerw, najdłuższa 28.07 s

@@ -1,0 +1,609 @@
+\chapter{Przegląd technologii klastrów wysokiej dostępności}
+\label{chap:przeglad}
+
+Rozwiązania, z~których można zbudować dwuwęzłowy klaster wysokiej dostępności, oceniono
+według wymagań z~rozdziału~\ref{chap:wymagania}, przede wszystkim zerowego \ac{rpo} warstwy
+bloków, automatycznego przejęcia w~dobowym budżecie niedostępności, arbitra poza węzłami,
+oprogramowania z~pakietów dystrybucji i~kosztu sprzętu poniżej 3000\,zł na węzeł.
+
+\section{Podstawy wysokiej dostępności}
+\label{sec:03-podstawy}
+
+Dwuwęzłowy klaster wysokiej dostępności opisują trzy pojęcia, z~których wynikają wymagania
+z~rozdziału~\ref{chap:wymagania}. Dostępność i~okres rozliczenia umowy o~poziomie usług
+wyznaczają budżet niedostępności, w~którym musi zmieścić się wykrycie awarii i~przejęcie
+usługi. Kworum i~ogradzanie rozstrzygają, która część klastra ma prawo działać po utracie
+łączności, i~chronią przed pracą dwóch węzłów aktywnych. Protokół replikacji decyduje, ile
+potwierdzonych zapisów może przepaść przy awarii węzła, czyli o~\acs{rpo} warstwy bloków.
+
+\subsection{Dostępność i~umowy o~poziomie usług}
+\label{sec:03-dostepnosc}
+
+Tanenbaum i~van Steen definiują dostępność jako prawdopodobieństwo, że system działa poprawnie
+w~dowolnie wybranej chwili~\cite{tanenbaum2006}. W~praktyce eksploatacji dostępność mierzy się
+jako udział czasu, w~którym usługa działa, w~całym czasie obserwacji~\cite{sre-embracing-risk}.
+Jeśli awarie i~naprawy powtarzają się cyklicznie, w~każdym cyklu usługa działa średnio przez
+\acs{mttf}, a~jest niedostępna przez \acs{mttr}, więc dostępność w~stanie ustalonym wynosi
+\begin{equation}
+  A = \frac{\mathrm{MTTF}}{\mathrm{MTTF} + \mathrm{MTTR}},
+  \label{eq:03-dostepnosc}
+\end{equation}
+w~którym \acs{mttf} (ang.~\emph{Mean Time To Failure}) oznacza średni czas pracy do awarii,
+a~\acs{mttr} (ang.~\emph{Mean Time To Repair}) średni czas przywrócenia działania. Klaster
+\ac{ha} nie wydłuża \acs{mttf}, ponieważ nie zmniejsza liczby awarii sprzętu. Skraca natomiast
+\acs{mttr} usługi, gdyż zamiast naprawy serwera usługę wznawia drugi węzeł. \acs{mttr} jest
+wtedy sumą czasu wykrycia awarii i~czasu przejęcia usługi.
+
+Dopuszczalna niedostępność przy danym celu umowy o~poziomie usług (\ac{sla}) zależy od okresu
+rozliczenia. Cel 99,9\,\% liczony w~roku dopuszcza jednorazową przerwę trwającą
+8,76\,h, a~liczony w~dobie najwyżej 86,4\,s każdego dnia. W~pracy przyjęto rozliczenie dobowe. Przerwa usługi po awarii węzła aktywnego, zmierzona w~testach na 24--29\,s (rozdział~\ref{chap:testy-awarii}),
+mieści się w~dobowym budżecie celu 99,9\,\%, ale nie celu
+99,99\,\% (8,64\,s).
+
+\subsection{Kworum, \emph{split-brain} i~ogradzanie}
+\label{sec:03-kworum-podstawy}
+
+Po utracie łączności węzeł nie odróżni awarii partnera od przerwania łączy, ponieważ wykrywanie
+awarii opiera się na limitach czasu i~daje jedynie jej podejrzenie~\cite{tanenbaum2006}.
+Jeżeli usługę przejmą obie strony, powstaje rozdzielenie klastra (ang.~\emph{split-brain}).
+Przy dysku współdzielonym kończy się ono zwykle uszkodzeniem systemu plików. W~architekturze
+bez zasobów współdzielonych (ang.~\emph{shared-nothing}) powstają dwie rozbieżne kopie danych,
+których nie da się automatycznie scalić~\cite{vanvugt2014,drbd-guide}.
+
+Kworum daje prawo do działania tylko tej części klastra, która ma bezwzględną większość
+głosów. W~Corosync głosy liczy moduł \textit{votequorum}, a~każdy węzeł ma domyślnie jeden
+głos~\cite{votequorum}. Po podziale klastra dwuwęzłowego każda połowa ma jeden z~dwóch głosów
+i~ścisła reguła większości zatrzymywałaby usługę przy każdej awarii węzła
+(punkt~\ref{sec:03-kworum}).
+
+Kworum nie gwarantuje, że węzeł bez niego przestał zapisywać, ponieważ zawieszony system może
+wznowić pracę. Dlatego przed przejęciem zasobów utracony węzeł zostaje ogrodzony
+(ang.~\emph{fencing}), czyli odizolowany od zasobów, a~Pacemaker nie uruchamia jego zasobów,
+dopóki agent ogradzający nie zgłosi sukcesu~\cite{pacemaker-fencing,vanvugt2014}. Ogradzanie węzła (\ac{stonith})
+wyłącza albo restartuje cały węzeł, zwykle przez sterowanie jego zasilaniem. Ogradzanie zasobu
+odcina węzeł tylko od wybranego zasobu, na przykład odbiera mu rezerwację dysku w~macierzy albo
+blokuje promocję jego kopii danych, a~procesy węzła działają dalej. Mechanizmy można łączyć
+w~poziomy, próbowane kolejno, gdy zawiedzie poprzedni~\cite{pacemaker-fencing}. Skutek
+ogrodzenia trzeba potwierdzać, gdyż fałszywie zgłoszony sukces dopuszcza pracę dwóch węzłów
+aktywnych, a~porażka jedynie wstrzymuje przejęcie.
+
+\subsection{Replikacja danych}
+\label{sec:03-replikacja}
+
+Przy dysku współdzielonym dane istnieją w~jednej kopii, na macierzy dostępnej dla obu węzłów
+przez sieć pamięci masowej (ang.~\emph{Storage Area Network}, \acs{san})~\cite{vanvugt2014}.
+Przejęcie nie wymaga kopiowania danych, ale macierz, by nie była pojedynczym punktem awarii,
+musi mieć zdublowane kontrolery, zasilacze i~ścieżki dostępu. W~architekturze
+\emph{shared-nothing} każdy węzeł ma pełną kopię danych na własnym dysku, a~spójność kopii
+zapewnia replikacja. Tanenbaum i~van Steen opisują protokoły oparte na kopii podstawowej, która
+przekazuje zapisy kopiom zapasowym i~potwierdza zapis przed ich aktualizacją albo
+po niej~\cite{tanenbaum2006}. Replikacja synchroniczna nie traci potwierdzonych zapisów, lecz
+wydłuża każdy zapis o~czas komunikacji. Przy asynchronicznej awaria zabiera zapisy jeszcze
+nieprzekazane. Wybór między nimi wyznacza \ac{rpo} systemu.
+
+W~Linuksie ten model realizuje na poziomie urządzeń blokowych \ac{drbd}. Moduł jądra
+przechwytuje zapisy do urządzenia \textit{/dev/drbd0} na węźle w~roli \textit{Primary}
+i~przesyła je przez \ac{tcp} do węzła w~roli \textit{Secondary}, który utrwala je na własnym
+dysku~\cite{drbd-guide-84}. Trzy protokoły replikacji różnią się chwilą uznania zapisu za
+zakończony (rysunek~\ref{fig:03-protokoly}).
+
+\begin{figure}[H]
+\centering
+\input{rysunki/03-protokoly-drbd}
+\caption[Chwile zakończenia zapisu w~protokołach replikacji A, B i~C]{Chwile zakończenia
+zapisu w~protokołach replikacji A, B i~C; pionowe linie przerywane oznaczają upływ czasu
+u~poszczególnych uczestników (opracowano na podstawie~\cite{drbd-guide-84})}
+\label{fig:03-protokoly}
+\end{figure}
+
+W~protokole~A awaria węzła głównego może zabrać zapisy, które aplikacja uznała już za
+zakończone. W~protokole~B potwierdzony zapis przetrwa awarię jednego węzła, ale nie
+jednoczesny zanik zasilania obu~\cite{drbd-guide-84}. Dopiero protokół~C gwarantuje, że każdy
+potwierdzony zapis jest na dyskach obu węzłów, czyli daje zerowe \acs{rpo} warstwy bloków. Kosztem jest
+opóźnienie. W~laboratorium mediana zapisu 8\,KiB z~wymuszonym utrwaleniem (\textit{fdatasync}),
+odpowiadającego zatwierdzeniu transakcji w~bazie danych, wzrosła z~0,73 do 1,20\,ms (rozdział~\ref{chap:testy-awarii}).
+Dodatkowe 0,47\,ms to ok. 0,1\,\% wymaganego limitu opóźnienia
+zapisu w~historianie (0,5\,s).
+
+Replikacja bloków jest niezależna od aplikacji. Jeden wolumin chroni jednocześnie bazę
+PostgreSQL i~pliki trwałości brokera \ac{mqtt}. PostgreSQL ma replikację strumieniową,
+ale nie dostarcza oprogramowania, które wykryłoby awarię serwera głównego i~powiadomiło serwer
+zapasowy~\cite{postgresql-failover}. Klaster brokerów Mosquitto oferuje dopiero komercyjna
+edycja Pro firmy Cedalo, wymagająca co najmniej trzech brokerów~\cite{cedalo-ha}.
+
+\section{Przegląd rozwiązań i~wybór stosu}
+\label{sec:03-rozwiazania}
+
+W~każdym obszarze zestawiono alternatywy z~wymaganiami z~rozdziału~\ref{chap:wymagania}
+i~z~warunkami laboratorium: dwoma komputerami biurkowymi bez kontrolera zarządzania płyty
+głównej, jednym dyskiem w~każdym z~nich i~oprogramowaniem wyłącznie z~pakietów dystrybucji.
+
+\subsection{Modele klastrów wysokiej dostępności}
+\label{sec:03-modele}
+\label{sec:03-pacemaker}
+
+Mechanizm wysokiej dostępności można umieścić w~systemie operacyjnym, w~platformie
+wirtualizacji, w~samej aplikacji albo wyłącznie w~warstwie adresów sieciowych
+(tabela~\ref{tab:03-modele}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Porównanie modeli klastrów wysokiej dostępności]{Porównanie modeli klastrów wysokiej
+dostępności; czas przejęcia Pacemakera według pomiarów własnych (opracowano na
+podstawie~\cite{pacemaker-explained,proxmox-ha,proxmox-pvecm,proxmox-pvesr,packetfence-cluster,wazuh-cluster,rfc5798,keepalived})}\label{tab:03-modele}
+\begin{tabularx}{\textwidth}{@{}P{2.3cm} L L L L@{}}
+\toprule
+\textbf{Kryterium} & \textbf{Pacemaker i~Corosync z~\acs{stonith}} & \textbf{Proxmox VE HA}
+  & \textbf{Klaster aplikacji (PacketFence, Wazuh)} & \textbf{keepalived (\acs{vrrp})}\\
+\midrule
+Chroniona jednostka
+  & dowolna usługa z~agentem (OCF, systemd), adres, wolumin, maszyna wirtualna
+  & maszyna wirtualna albo kontener
+  & jedna aplikacja
+  & adres IP\\
+\liniaWiersza
+Dane
+  & replikacja blokowa \acs{drbd} (synchroniczna) albo dysk współdzielony
+  & dysk współdzielony albo replikacja ZFS co 1--15\,min
+  & replikacja wbudowana w~aplikację (np. Galera)
+  & brak replikacji\\
+\liniaWiersza
+Minimalna liczba maszyn
+  & 2 węzły i~arbiter
+  & 3 węzły albo 2 i~QDevice
+  & 3 serwery (PacketFence)
+  & 2\\
+\liniaWiersza
+Ochrona przed \emph{split-brain}
+  & kworum i~zewnętrzne ogradzanie z~potwierdzeniem
+  & kworum i~samoogradzanie \emph{watchdogiem} po 60\,s
+  & kworum w~protokole replikacji (Galera) albo jeden węzeł główny (Wazuh)
+  & brak; obie strony mogą przejąć adres\\
+\liniaWiersza
+Czas przejęcia po awarii węzła
+  & 24--29\,s (pomiar, rozdz.~\ref{chap:testy-awarii})
+  & ok. 2\,min (dokumentacja)
+  & zależny od aplikacji
+  & ok.~3\,s (3 okresy rozgłoszeń po 1\,s)\\
+\liniaWiersza
+Ocena dla scenariusza
+  & \textbf{wybrany}
+  & \acs{rpo} $>0$ albo macierz; przejęcie dłuższe niż 86,4\,s
+  & trzy maszyny dla każdej aplikacji
+  & nie chroni danych\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Stos ClusterLabs dzieli zadania na dwie warstwy. Corosync odpowiada za członkostwo węzłów,
+niezawodną komunikację grupową i~kworum. Pacemaker na podstawie konfiguracji zapisanej
+w~bazie \ac{cib} wylicza, gdzie mają działać zasoby, i~zleca ich uruchamianie, zatrzymywanie
+oraz ogradzanie węzłów~\cite{pacemaker-explained,vanvugt2014}. Zasobem może być każda usługa
+z~agentem w~standardzie OCF albo jednostką systemd, a~urządzenie ogradzające wymaga agenta
+zgodnego z~Fence Agent API~\cite{fence-agent-api}. Ograniczenia lokalizacji, kolokacji
+i~kolejności wiążą adres \ac{vip}, wolumin \ac{drbd}, system plików i~usługi aplikacji
+w~jedną całość przełączaną przez ten sam mechanizm.
+
+W~klastrach aplikacji spójność zapewnia kworum wbudowane w~protokół replikacji. W~klastrze
+bazy danych Galera węzły spoza większości przechodzą w~stan, w~którym wstrzymują obsługę
+zapytań~\cite{galera-quorum}, więc taki klaster nie potrzebuje zewnętrznego ogradzania. Każdy chroni jednak tylko
+swoją aplikację, a~usługa złożona z~brokera i~bazy danych wymagałaby dwóch niezależnych
+klastrów, każdego z~własnym kworum. Wszystkie trzy wymagania naraz, czyli zerowe \ac{rpo}
+bloków, przejęcie w~czasie poniżej minuty
+i~ochronę dowolnej usługi systemowej na dwóch węzłach z~arbitrem, spełnia tylko klaster
+Pacemakera z~replikacją synchroniczną. Wymaga on zewnętrznego urządzenia
+ogradzającego, którego nie potrzebują Proxmox VE (samoogradzanie) ani keepalived.
+
+\subsection{Systemy operacyjne}
+\label{sec:03-systemy}
+
+Przy wyborze systemu operacyjnego rozstrzyga to, czy wszystkie składniki stosu są dostępne
+w~oficjalnych pakietach dystrybucji, w~zgodnych wersjach i~z~aktualizacjami
+bezpieczeństwa. Oprogramowanie spoza pakietów trzeba śledzić osobno~\cite{nemeth2017}. Drugim
+kryterium jest okres wsparcia (tabela~\ref{tab:03-systemy}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Dostępność stosu klastra w~dystrybucjach Linuksa]{Dostępność stosu klastra
+w~dystrybucjach Linuksa, stan na październik 2026~r.; wersje dla Ubuntu odczytane z~węzłów
+(opracowano na podstawie~\cite{debian-pacemaker,debian-drbd-utils,rhel10-ha,rocky-ha-repo,oracle-linux-ha,clusters-from-scratch})}\label{tab:03-systemy}
+\begin{tabularx}{\textwidth}{@{}P{2.5cm} P{2.6cm} P{3.4cm} P{2.1cm} L@{}}
+\toprule
+\textbf{Dystrybucja} & \textbf{Pacemaker, \textit{pcs}} & \textbf{\acs{drbd}}
+  & \textbf{Wsparcie} & \textbf{Ocena}\\
+\midrule
+Ubuntu Server 26.04 LTS
+  & 3.0.1, 0.12.1 (archiwum dystrybucji)
+  & moduł 8.4.11 w~jądrze, \textit{drbd-utils} 9.22.0 w~archiwum
+  & 5 lat
+  & \textbf{wybrana}\\
+\liniaWiersza
+Debian 13
+  & 3.0.0, 0.12.0.2 (archiwum dystrybucji)
+  & moduł w~jądrze, \textit{drbd-utils} 9.22.0 w~archiwum
+  & 5 lat
+  & najbliższa alternatywa\\
+\liniaWiersza
+Red Hat Enterprise Linux 10
+  & płatny dodatek High Availability
+  & poza dystrybucją (ELRepo albo producent \acs{drbd})
+  & 10 lat
+  & moduł \acs{drbd} spoza dystrybucji\\
+\liniaWiersza
+Rocky Linux 10
+  & 3.0.1, 0.12.2 (repozytorium \textit{HighAvailability})
+  & poza dystrybucją (ELRepo)
+  & jak RHEL
+  & jak RHEL\\
+\liniaWiersza
+Oracle Linux 10
+  & 3.0.1, 0.12.2 (repozytorium \textit{ol10\_addons})
+  & poza dystrybucją
+  & jak RHEL
+  & użyta dla serwera Zabbix (poza klastrem)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Rodzina RHEL dostarcza Pacemakera i~\textit{pcs} w~osobnym repozytorium, w~samym RHEL
+płatnym~\cite{rhel10-ha,rocky-ha-repo,oracle-linux-ha}, ale bez \ac{drbd}. Przewodnik
+ClusterLabs dla systemu AlmaLinux~9 instaluje moduł i~narzędzia z~zewnętrznego repozytorium
+ELRepo~\cite{clusters-from-scratch}, a~wtedy przed każdą aktualizacją jądra trzeba sprawdzić,
+czy moduł spoza dystrybucji jest dostępny dla nowej wersji. Za tą rodziną przemawiają
+dziesięcioletni cykl życia wersji RHEL~\cite{rhel-lifecycle} i~integracja z~SELinux.
+
+Wybrano Ubuntu Server 26.04 LTS. Spośród porównanych dystrybucji tylko Ubuntu i~Debian
+dostarczają \ac{drbd} razem z~resztą stosu, a~Ubuntu ma nowsze od Debiana wersje
+oprogramowania klastrowego (Pacemaker 3.0.1 wobec 3.0.0) i~jawnie wskazany podzbiór agentów
+ogradzających testowanych przez zespół dystrybucji~\cite{ubuntu-fence-agents}. Procedurę
+budowy klastra na tej dystrybucji sprawdzono wcześniej na prototypie z~maszyn wirtualnych.
+
+\subsection{Pamięć masowa i~systemy plików}
+\label{sec:03-pamiec}
+
+Oprócz \ac{drbd} dane klastra można przechowywać w~rozproszonych systemach pamięci masowej
+(Ceph, GlusterFS), na macierzy współdzielonej albo w~okresowo replikowanych migawkach
+(tabela~\ref{tab:03-pamiec}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Porównanie sposobów przechowywania danych klastra]{Porównanie sposobów przechowywania
+danych klastra (opracowano na podstawie~\cite{drbd-guide-84,ceph-mon,gluster-arbiter,proxmox-pvesr})}
+\label{tab:03-pamiec}
+\begin{tabularx}{\textwidth}{@{}P{2.4cm} P{4.0cm} P{1.9cm} P{1.6cm} L@{}}
+\toprule
+\textbf{Rozwiązanie} & \textbf{Sposób przechowywania} & \textbf{Minimum maszyn}
+  & \textbf{\acs{rpo}} & \textbf{Ocena}\\
+\midrule
+\acs{drbd} 8.4, protokół~C
+  & replikacja urządzenia blokowego między dwoma węzłami
+  & 2 & 0
+  & \textbf{wybrane}\\
+\liniaWiersza
+Ceph
+  & rozproszony magazyn obiektów; urządzenia blokowe i~system plików; monitory z~kworum większościowym
+  & 3 & 0
+  & zaprojektowany do skalowania na wiele maszyn\\
+\liniaWiersza
+GlusterFS
+  & replikacja plików między dyskami serwerów (ang.~\emph{bricks})
+  & 3 & 0
+  & dwa serwery bez arbitra: brak przełączania albo ryzyko \emph{split-brain}\\
+\liniaWiersza
+Macierz współdzielona (iSCSI, Fibre Channel)
+  & jedna kopia danych dostępna dla obu węzłów
+  & 2 i~macierz & 0
+  & macierz jest pojedynczym punktem awarii, jeśli nie ma zdublowanych elementów\\
+\liniaWiersza
+Replikacja ZFS (Proxmox VE)
+  & okresowe przesyłanie migawek
+  & 2 & do 1--15\,min
+  & narusza W12\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\ac{drbd} 8.4, obecny w~jądrze Linuksa, łączy w~parę dwa węzły i~udostępnia zwykłe urządzenie
+blokowe dla dowolnego systemu plików. Wersja~9, rozpowszechniana przez producenta poza jądrem,
+dodaje więcej replik i~własne kworum~\cite{drbd-guide}, zbędne przy arbitrze Corosync. W~Ceph
+stan klastra uzgadniają monitory protokołem Paxos, kworum wymaga ich większości, a~dokumentacja
+zaleca w~produkcji co najmniej trzy monitory~\cite{ceph-mon}. W~GlusterFS wolumin z~dwiema
+replikami przy włączonym kworum klienta przestaje przyjmować zapisy po awarii pierwszego
+serwera (tryb \textit{auto}) albo dowolnego z~nich (próg równy dwóm), a~bez kworum dopuszcza
+rozejście się kopii. Obie wady usuwa dopiero trzeci dysk-arbiter~\cite{gluster-arbiter}.
+\ac{drbd} replikuje synchronicznie na dwóch maszynach bez macierzy, a~problem trzeciego głosu
+przenosi do warstwy kworum (punkt~\ref{sec:03-kworum}).
+
+\ac{drbd} może pracować z~jednym węzłem głównym (ang.~\emph{single-primary}) albo z~dwoma
+(ang.~\emph{dual-primary}). Drugi tryb, potrzebny w~układzie aktywny--aktywny i~przy migracji
+maszyn wirtualnych na żywo, wymaga klastrowego systemu plików z~rozproszonym menedżerem blokad
+(ang.~\emph{Distributed Lock Manager}, \acs{dlm}), na przykład GFS2 albo
+OCFS2~\cite{drbd-guide-84,vanvugt2014}, a~menedżer blokad sam staje się wtedy usługą klastrową
+zależną od ogradzania.
+Usługi klastra działają w~jednej instancji, ponieważ z~katalogu danych PostgreSQL ani z~plików
+trwałości brokera nie mogą korzystać dwa procesy naraz. Wybrano tryb \emph{single-primary}.
+
+W~trybie \emph{single-primary} wystarcza zwykły system plików z~dziennikiem, w~praktyce ext4
+albo XFS~\cite{nemeth2017}, i~agent zasobu \textit{Filesystem} montuje oba. Różni je jedna
+cecha ważna przy zmianie rozmiaru woluminu: Red Hat nie zapewnia zmniejszania XFS, domyślnego
+systemu plików RHEL~\cite{rhel9-filesystems}, a~ext4 można powiększać,
+a~po odmontowaniu także zmniejszać~\cite{resize2fs}. Wybrano ext4, ten sam system plików co na
+dyskach systemowych węzłów.
+
+\subsection{Kworum w~klastrze dwuwęzłowym}
+\label{sec:03-kworum}
+
+Problem dwóch głosów rozwiązuje specjalny tryb kworum, trzeci pełny węzeł albo zewnętrzny
+arbiter. Tryb \textit{two\_node} modułu \textit{votequorum} obniża kworum do jednego głosu i~włącza
+opcję \textit{wait\_for\_all}, przy której klaster uzyskuje kworum po raz pierwszy dopiero wtedy,
+gdy oba węzły widziały się jednocześnie~\cite{votequorum}. Po przerwaniu łączy obie strony
+zachowują kworum i~próbują ogrodzić partnera, a~wynik zależy od tego, która zdąży pierwsza
+(rysunek~\ref{fig:03-kworum}a). Opóźnienie jednego z~urządzeń (\textit{pcmk\_delay\_base},
+\textit{pcmk\_delay\_max}) zapobiega wzajemnemu ogrodzeniu w~tej samej
+chwili~\cite{pacemaker-fencing}, ale wynik wyścigu nadal nie zależy od łączności z~klientami.
+Przy opcji \textit{auto\_tie\_breaker} kworum zostaje przy części z~węzłem o~najniższym
+identyfikatorze~\cite{votequorum}. Po awarii tego węzła drugi traci kworum i~nie przejmuje
+usługi. Trzeci pełny węzeł przywraca zwykłą regułę większości, ale jest kolejnym komputerem
+z~pełnym stosem klastra.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/03-kworum}
+\caption[Rozstrzyganie podziału klastra dwuwęzłowego w~trybie \textit{two\_node} i~z~arbitrem
+QDevice]{Rozstrzyganie podziału klastra dwuwęzłowego: tryb \textit{two\_node} prowadzi do
+wyścigu ogradzania (a), arbiter QDevice daje głos jednej stronie (b) (opracowano na
+podstawie~\cite{votequorum,corosync-qdevice})}
+\label{fig:03-kworum}
+\end{figure}
+
+Demon arbitra \textit{corosync-qnetd} działa poza klastrem, jedynie dostarcza głos i~prawie nie
+ma konfiguracji ani stanu~\cite{corosync-qnetd}. Na węzłach działa klient
+\textit{corosync-qdevice}. Algorytm \textit{ffsplit}, przeznaczony dla parzystej liczby węzłów, daje
+głos części z~większą liczbą aktywnych węzłów. Przy równych częściach decydują kolejno wynik
+heurystyk (poleceń sprawdzających np. łączność z~routerem), liczba klientów połączonych
+z~arbitrem i~reguła \textit{tie\_breaker} (rysunek~\ref{fig:03-kworum}b). Algorytm \textit{lms} daje
+głos węzłowi, który jako ostatni widzi arbitra~\cite{corosync-qdevice}. Przy dwóch węzłach oba
+algorytmy przydzielają arbitrowi jeden głos, a~awaria arbitra nie przerywa pracy, gdyż węzły
+zachowują dwa z~trzech głosów. Samoogradzanie \ac{sbd} nie zastępuje kworum. Wariant
+z~dyskiem wymienia komunikaty przez jeden do trzech współdzielonych dysków, a~w~wariancie bez
+dysku węzeł bez kworum resetuje sprzętowy \emph{watchdog}~\cite{sbd-man}. W~dwóch węzłach
+wariant bez dysku wymaga arbitra, ponieważ w~trybie \textit{two\_node} kworum zachowują obie strony.
+
+Wybrano arbitra QDevice na komputerze Raspberry~Pi, z~algorytmem \textit{ffsplit} i~heurystyką
+sprawdzającą łączność z~routerem. Podział rozstrzyga wtedy arbiter zamiast wyścigu ogradzania,
+a~głos dostaje strona, która ma łączność z~siecią klientów. Tryb \textit{two\_node} pozostał
+rozwiązaniem awaryjnym na wypadek utraty arbitra (rozdział~\ref{chap:podsumowanie}).
+
+\subsection{Klasy mechanizmów ogradzania}
+\label{sec:03-klasy}
+
+Projekt fence-agents zawiera kilkadziesiąt agentów dla urządzeń zasilających, kontrolerów
+zarządzania, macierzy, hiperwizorów i~usług chmurowych~\cite{fence-agents-repo}. Klasy agentów
+różnią się miejscem działania w~węźle (rysunek~\ref{fig:03-ogradzanie}) i~sposobem
+potwierdzenia skutku (tabela~\ref{tab:03-klasy}).
+
+\begin{figure}[H]
+\centering
+\input{rysunki/03-ogradzanie}
+\caption[Miejsce działania klas mechanizmów ogradzania w~węźle klastra]{Miejsce działania klas
+mechanizmów ogradzania w~węźle klastra i~przykładowe agenty (opracowanie własne)}
+\label{fig:03-ogradzanie}
+\end{figure}
+
+W~serwerach zasilaniem steruje kontroler zarządzania płyty głównej (\ac{bmc}) przez \ac{ipmi}
+albo Redfish, a~agent potwierdza skutek, odczytując stan
+zasilania~\cite{vanvugt2014,fence-agents-repo}. Węzły laboratorium, komputery Dell OptiPlex
+990 i~9010, nie mają kontrolera \acs{bmc}, ale mają sprzętową obsługę Intel \ac{amt}. W~Ubuntu
+agenty tej klasy nie należą do podzbioru testowanego przez zespół
+dystrybucji~\cite{ubuntu-fence-agents}.
+Wersji 6.x--11.6 tego oprogramowania, w~tym wersji 7 i~8 obecnych w~węzłach, dotyczy
+podatność INTEL-SA-00075 (CVE-2017-5689), pozwalająca na podniesienie
+uprawnień~\cite{intel-sa-00075}.
+
+Listwa \ac{pdu} albo gniazdo sterowane odcinają napięcie niezależnie od stanu oprogramowania
+węzła, ale agent odczytuje stan gniazda. Przy błędnie podłączonych przewodach zgłosiłby sukces
+mimo działającego węzła. Klasa wymaga też wyłączenia w~BIOS-ie opcji AC Recovery: w~teście
+awarii zasilania węzeł z~tą opcją sam uruchomił się po powrocie napięcia (rozdział~\ref{chap:testy-awarii}),
+choć ogrodzony węzeł ma pozostać wyłączony do decyzji
+administratora. W~\ac{sbd} z~\emph{watchdogiem} węzeł
+ocalały nie dostaje potwierdzenia, tylko odczekuje czas
+\textit{stonith-watchdog-timeout}~\cite{pacemaker-explained,sbd-man}, i~poprawność ogrodzenia
+zależy od sprawności \emph{watchdoga}. Oba węzły mają \emph{watchdog} chipsetu (sterownik
+\textit{iTCO\_wdt}), którego automatyczne ładowanie Ubuntu domyślnie blokuje.
+
+Ogradzaniu zasobu w~macierzy (\textit{fence\_scsi}, \textit{fence\_mpath}) odpowiada w~architekturze
+\emph{shared-nothing} ograniczenie, które po zerwaniu replikacji węzeł główny \ac{drbd} zakłada
+w~\ac{cib}, by zablokować promocję nieaktualnej kopii partnera~\cite{drbd-guide-84}. Uzupełnia
+ono ogradzanie węzła (\textit{fencing resource-and-stonith}), ale go nie zastępuje.
+
+Urządzenie własne zwiera przekaźnikiem styki przycisku zasilania na płycie głównej.
+Przytrzymanie przycisku dłużej niż ok.~4\,s wymusza wyłączenie komputera bez udziału systemu
+operacyjnego~\cite{acpi65}. Urządzenie działa więc przy zawieszonym systemie, na każdym
+komputerze ze złączem przycisku, ale nie odczytuje stanu zasilania węzła i~skutek potwierdza
+się pośrednio, brakiem odpowiedzi na ping. Jedno urządzenie obsługujące oba
+węzły jest pojedynczym punktem awarii ogradzania (rozdziały~\ref{chap:stonith}
+i~\ref{chap:podsumowanie}).
+
+{\footnotesize
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}P{2.9cm} P{4.5cm} P{3.3cm} P{3.5cm}@{}}
+\caption[Klasy mechanizmów ogradzania a~laboratorium]{Klasy mechanizmów ogradzania
+a~laboratorium (opracowano na podstawie~\cite{pacemaker-fencing,fence-agents-repo,sbd-man})}
+\label{tab:03-klasy}\\
+\toprule
+\textbf{Klasa i~agenty} & \textbf{Mechanizm i~potwierdzenie} & \textbf{Wymagania i~koszt}
+  & \textbf{Odniesienie do laboratorium}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Klasa i~agenty} & \textbf{Mechanizm i~potwierdzenie} & \textbf{Wymagania i~koszt}
+  & \textbf{Odniesienie do laboratorium}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+\acs{bmc} (\acs{ipmi}, Redfish): \textit{fence\_ipmilan}, \textit{fence\_redfish}
+  & osobny procesor steruje zasilaniem; agent odczytuje stan zasilania
+  & serwer z~kontrolerem, sieć zarządzania
+  & brak kontrolera w~komputerach OptiPlex\\
+\liniaWiersza
+Intel \acs{amt}: \textit{fence\_amt}, \textit{fence\_amt\_ws}
+  & Management Engine wyłącza komputer na polecenie z~sieci; agent odczytuje stan
+  & platforma vPro, konfiguracja Management Engine; wspólna karta sieciowa
+  & sprzęt obecny; podatność INTEL-SA-00075; kandydat na drugi poziom\\
+\liniaWiersza
+\acs{pdu}, gniazdo sterowane: \textit{fence\_apc\_snmp}, \textit{fence\_shelly}
+  & odcięcie napięcia; agent odczytuje stan gniazda, nie węzła
+  & urządzenie na każdy węzeł (gniazdo ok.~60--100\,zł); AC Recovery wyłączone
+  & niewykorzystane; kandydat na drugi poziom\\
+\liniaWiersza
+\acs{sbd} z~dyskiem: \textit{fence\_sbd}
+  & komunikat przez dysk współdzielony, reset \emph{watchdogiem}
+  & 1--3 dyski współdzielone
+  & brak dysku współdzielonego\\
+\liniaWiersza
+\acs{sbd} bez dysku (\emph{watchdog})
+  & węzeł bez kworum resetuje się sam; ocalały odczekuje \textit{stonith-watchdog-timeout}, bez potwierdzenia
+  & \emph{watchdog} sprzętowy, trzeci głos
+  & \textit{iTCO\_wdt} w~obu węzłach; zalecany drugi poziom\\
+\liniaWiersza
+Ogradzanie zasobu: \textit{fence\_scsi}, \textit{fence\_mpath}
+  & odebranie rezerwacji dysku; węzeł dalej działa
+  & macierz współdzielona
+  & nie dotyczy; odpowiednikiem jest blokada promocji \acs{drbd}\\
+\liniaWiersza
+Hiperwizor: \textit{fence\_virsh}, \textit{fence\_vmware}
+  & wyłączenie maszyny wirtualnej przez hiperwizor
+  & klaster maszyn wirtualnych
+  & tylko prototyp na maszynach wirtualnych\\
+\liniaWiersza
+Urządzenie własne: \textit{fence\_esp32}
+  & przekaźnik przytrzymuje przycisk zasilania 8\,s; potwierdzenie pingiem obu interfejsów
+  & złącze przycisku na płycie; 173,68\,zł
+  & \textbf{zastosowane} (założenie~2 pracy)\\
+\end{longtable}
+}
+
+W~laboratorium bez kontrolerów \acs{bmc} żadna gotowa klasa nie spełnia wymagań wobec mechanizmu ogradzania
+(tabela~\ref{tab:02-fencing}) bez
+dodatkowych zakupów albo obejścia słabości. \acs{amt} wymaga zabezpieczenia podatnego
+oprogramowania i~dzieli kartę sieciową z~systemem, gniazda sterowane trzeba dokupić, a~\ac{sbd}
+nie potwierdza skutku i~sam nie rozwiązuje problemu kworum. O~zastosowaniu urządzenia własnego
+jako pierwszego poziomu ogradzania przesądziło drugie założenie pracy. Jako poziom drugi,
+niezależny od sieci i~od tego urządzenia, zaplanowano \ac{sbd} bez dysku z~\emph{watchdogiem}
+\textit{iTCO\_wdt}, który nie wymaga zakupów.
+
+\subsection{Narzędzia zarządzania, monitoringu i~oceny}
+\label{sec:03-narzedzia}
+\label{sec:03-monitoring}
+
+Pacemakera konfiguruje się zwykle narzędziem \textit{pcs} albo \textit{crmsh}. Według van Vugta
+\textit{crmsh} stosuje się tradycyjnie w~dystrybucjach SUSE, a~\textit{pcs} w~rodzinie Red
+Hat~\cite{vanvugt2014}, natomiast w~Ubuntu od wydania 23.04 zalecanym i~wspieranym narzędziem
+jest \textit{pcs}~\cite{ubuntu-ha}. Narzędzie obsługuje także dodanie arbitra QDevice z~wymianą certyfikatów, poziomy ogradzania i~edycję kopii \ac{cib} w~pliku. Zmiany z~kopii trafiają do działającego
+klastra jednym poleceniem, bez stanów pośrednich.
+
+Wśród otwartych systemów monitoringu rozważono Zabbix i~Prometheus. W~systemie Zabbix serwer
+z~bazą danych i~interfejsem WWW zbiera dane od agentów i~przez
+sprawdzenia sieciowe, wyzwalacze tworzą problemy, akcje wysyłają powiadomienia e-mailem albo
+zapytaniami \acs{http} do zewnętrznych usług (ang.~\emph{webhook}), a~drzewo usług pozwala
+liczyć \ac{sla}~\cite{zabbix-manual}. Prometheus przechowuje metryki pobierane od
+eksporterów jako szeregi czasowe, alarmami zajmuje się osobny Alertmanager, a~wizualizacją
+zwykle Grafana~\cite{prometheus-overview}. Wybrano Zabbix, ponieważ
+w~jednym systemie daje raport \ac{sla} w~rozliczeniu dobowym, powiadomienia e-mail
+z~przypomnieniami i~sprawdzenia portów usług bez osobnych eksporterów. Serwer działa na
+maszynie wirtualnej poza klastrem, ponieważ klaster monitorujący sam siebie nie wyśle alarmu
+o~własnej awarii. Przekazywanie alarmów do komunikatora przez \emph{webhook} jest możliwym
+rozszerzeniem (rozdział~\ref{chap:podsumowanie}).
+
+Zabbix odpytuje nie częściej niż co 1\,s~\cite{zabbix-manual}. Przerw krótszych od okresu
+odpytywania nie rozróżnia, a~strat danych nie wykazuje. Przerwy i~straty mierzą od strony
+klienta własne sondy, które co 0,2\,s sprawdzają usługi pod adresem \ac{vip}
+i~bilansują numery kolejne potwierdzonych zapisów (rozdział~\ref{chap:testy-awarii}). Koszt
+replikacji zmierzono generatorem obciążeń fio, który podaje rozkład opóźnień dla zadanego
+wzorca dostępu, rozmiaru bloku, głębokości kolejki i~utrwalania po każdym
+zapisie~\cite{fio-doc}. Polecenie \textit{dd} mierzy głównie przepustowość jednego strumienia,
+a~pgbench wydajność całej bazy danych. Łącze replikacji zmierzono programem
+iperf3~\cite{iperf3-doc}.
+
+\subsection{Uzasadnienie wyboru stosu}
+\label{sec:03-wybor}
+
+Wybrany stos tworzą dwa pełne węzły z~Ubuntu Server 26.04 LTS, Pacemakerem, Corosync
+i~\ac{drbd} w~protokole~C, arbiter kworum na komputerze Raspberry~Pi i~urządzenie \acs{stonith}
+na mikrokontrolerze ESP32. Odrzucone alternatywy i~wymagania, które przesądziły o~wyborze
+w~każdym obszarze, podaje tabela~\ref{tab:03-wybor}.
+
+{\footnotesize
+\setlength{\LTcapwidth}{\textwidth}
+\begin{longtable}{@{}P{2.4cm} P{3.4cm} P{3.4cm} P{5.0cm}@{}}
+\caption[Wybrany stos klastra i~uzasadnienie wyboru]{Wybrany stos klastra i~uzasadnienie
+wyboru (opracowanie własne)}\label{tab:03-wybor}\\
+\toprule
+\textbf{Obszar} & \textbf{Wybór} & \textbf{Odrzucone} & \textbf{Uzasadnienie (wymagania)}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Obszar} & \textbf{Wybór} & \textbf{Odrzucone} & \textbf{Uzasadnienie (wymagania)}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+Architektura danych
+  & \emph{shared-nothing}, aktywny--pasywny
+  & macierz współdzielona; aktywny--aktywny
+  & brak wspólnego punktu awarii i~kosztu macierzy (W5, W19); usługi działają w~jednej instancji\\
+\liniaWiersza
+Model klastra
+  & Pacemaker 3.0.1 i~Corosync 3.1.9
+  & Proxmox VE HA, klastry aplikacji, keepalived
+  & dowolne usługi na dwóch węzłach, \acs{rpo} bloków 0, przejęcie poniżej minuty (W1, W12, W14)\\
+\liniaWiersza
+System operacyjny
+  & Ubuntu Server 26.04 LTS
+  & Debian 13, RHEL 10, Rocky Linux 10, Oracle Linux 10
+  & cały stos z~\acs{drbd} w~archiwum dystrybucji (W20)\\
+\liniaWiersza
+Pamięć masowa
+  & \acs{drbd} 8.4.11, protokół~C, \emph{single-primary}
+  & Ceph, GlusterFS, replikacja ZFS, protokoły~A i~B, \emph{dual-primary}
+  & replikacja synchroniczna na dwóch maszynach (W5, W12); bez klastrowego systemu plików\\
+\liniaWiersza
+System plików
+  & ext4
+  & XFS
+  & zgodność z~systemem węzłów, możliwość zmniejszenia woluminu\\
+\liniaWiersza
+Kworum
+  & QDevice (\textit{ffsplit}) z~heurystyką na Raspberry~Pi
+  & \textit{two\_node}, \textit{auto\_tie\_breaker}, trzeci pełny węzeł
+  & podział rozstrzyga arbiter zamiast wyścigu ogradzania; awaria arbitra nie przerywa usługi (W9, W11)\\
+\liniaWiersza
+Ogradzanie, poziom~1
+  & urządzenie własne ESP32 z~agentem \textit{fence\_esp32}
+  & \acs{bmc}, Intel \acs{amt}, \acs{pdu}
+  & brak \acs{bmc} w~węzłach; założenie~2 pracy (W10, F1--F7)\\
+\liniaWiersza
+Ogradzanie, poziom~2 (planowany)
+  & \acs{sbd} bez dysku z~\textit{iTCO\_wdt}
+  & gniazdo sterowane, Intel \acs{amt}
+  & niezależność od sieci i~urządzenia ogradzającego, bez kosztów (rozdz.~\ref{chap:podsumowanie})\\
+\liniaWiersza
+Zarządzanie
+  & \textit{pcs} 0.12.1, \textit{crm\_simulate}, \textit{stonith\_admin}
+  & \textit{crmsh}
+  & narzędzie wspierane w~Ubuntu, obsługa QDevice i~zmian na kopii \acs{cib}\\
+\liniaWiersza
+Monitoring
+  & Zabbix 7.4 poza klastrem
+  & Prometheus z~Grafaną
+  & \acs{sla}, powiadomienia e-mail i~mapy w~jednym systemie (W14, W17)\\
+\liniaWiersza
+Ocena
+  & fio, iperf3, sondy własne
+  & \textit{dd}, pgbench; stan raportowany przez klaster
+  & wzorce obciążenia bazy; pomiar od strony klienta i~bilans numerów kolejnych (W18)\\
+\end{longtable}
+}

@@ -1,0 +1,24 @@
+\begin{tikzpicture}[
+  kr/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+             font=\scriptsize, text width=1.95cm, minimum height=1.3cm, inner sep=3pt,
+             bezdziel},
+  ]
+  \node[kr, fill=cBg] (a1) at (0,0)     {kontrole: kworum, partner online, DRBD \texttt{UpToDate}, STONITH};
+  \node[kr]           (a2) at (2.5,0)   {potwierdzenie „tak”};
+  \node[kr]           (a3) at (5.0,0)   {\texttt{standby} węzła (\kod{--auto}: do restartu)};
+  \node[kr]           (a4) at (7.5,0)   {usługa na partnerze (limit 120\,s)};
+  \node[kr, fill=cBg] (a5) at (10.0,0)  {\kod{--upgrade}:\\\texttt{apt full-upgrade}};
+  \node[kr, fill=cAlarm!10] (a6) at (12.5,0) {restart węzła};
+  \node[kr]           (b1) at (12.5,-2.5) {\texttt{unstandby}};
+  \node[kr]           (b2) at (10.0,-2.5) {DRBD \texttt{Connected}, \texttt{UpToDate} (limit 15\,min)};
+  \node[kr, fill=cDirect!12] (b3) at (7.5,-2.5) {kontrole jak w~fazie~1, wersja jądra};
+  \foreach \p/\q in {a1/a2, a2/a3, a3/a4, a4/a5, a5/a6, b1/b2, b2/b3} {
+    \draw[->, thick] (\p) -- (\q);
+  }
+  \draw[->, thick] (a6) -- node[opis, right] {po starcie} (b1);
+  \node[opis, anchor=south west, align=left] at ([yshift=1mm]a1.north west)
+    {\textbf{faza 1:} \kod{rolling-restart [--upgrade] [--auto]}};
+  \node[opis, anchor=east, align=right, text width=5.6cm] at ([xshift=-3mm]b3.west)
+    {\textbf{faza 2:} \kod{rolling-restart --finish}; z~opcją \kod{--auto} węzeł wraca do
+     klastra sam, a~faza~2 tylko sprawdza stan};
+\end{tikzpicture}

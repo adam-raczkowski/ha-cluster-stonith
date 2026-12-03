@@ -1,0 +1,35 @@
+\begin{minipage}[t]{0.49\linewidth}\centering
+\begin{tikzpicture}[
+  rola/.style={circle, draw=black!70, fill=white, font=\scriptsize\bfseries,
+               inner sep=1pt, minimum size=4.6mm},
+  ]
+  \node[urz, minimum width=2.8cm] (s) at (0,3.5) {\textbf{S1}\\{\scriptsize korzeń, 32769}};
+  \node[wezel, minimum width=2.3cm] (a) at (-2.4,0) {\textbf{node1}\\{\scriptsize 61440}};
+  \node[wezel, minimum width=2.3cm] (b) at (2.4,0) {\textbf{node2}\\{\scriptsize 61440}};
+  \draw[kLan] (s) -- (a) node[rola, pos=0.15] {D} node[rola, pos=0.85, fill=cDirect!30] {R};
+  \draw[kLan] (s) -- (b) node[rola, pos=0.15] {D} node[rola, pos=0.85, fill=cDirect!30] {R};
+  \draw[kVlan] (a) -- (b) node[rola, pos=0.14] {D} node[rola, pos=0.86, fill=cAlarm!35] {A};
+  \node[opis, text=cVlan] at (0,-0.38) {VLAN 100};
+  \node[opis, anchor=east] at (-1.9,1.9) {\texttt{eno1}\\\texttt{Gi1/0/4}};
+  \node[opis, anchor=west] at (1.9,1.9) {\texttt{eno1}\\\texttt{Gi1/0/3}};
+\end{tikzpicture}\\[4pt]
+{\small (a) stan normalny}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\centering
+\begin{tikzpicture}[
+  rola/.style={circle, draw=black!70, fill=white, font=\scriptsize\bfseries,
+               inner sep=1pt, minimum size=4.6mm},
+  ]
+  \node[urz, minimum width=2.8cm] (s) at (0,3.5) {\textbf{S1}\\{\scriptsize korzeń, 32769}};
+  \node[wezel, minimum width=2.3cm] (a) at (-2.4,0) {\textbf{node1}\\{\scriptsize 61440}};
+  \node[wezel, minimum width=2.3cm] (b) at (2.4,0) {\textbf{node2}\\{\scriptsize 61440}};
+  \draw[kLan] (s) -- (a) node[rola, pos=0.15] {D} node[rola, pos=0.85, fill=cDirect!30] {R};
+  \draw[draw=cAlarm, line width=1.1pt, dashed] (s) -- (b)
+    node[pos=0.5, cross out, draw=cAlarm, solid, line width=1.6pt, minimum size=4.5mm] {};
+  \draw[kVlan] (a) -- (b) node[rola, pos=0.14] {D} node[rola, pos=0.86, fill=cDirect!30] {R};
+  \node[opis, text=cVlan] at (0,-0.38) {VLAN 100};
+  \node[opis, anchor=west, text=cAlarm] at (1.75,1.9) {awaria\\\texttt{eno1}};
+  \node[opis, text=cDirect] at (0,1.2) {ruch node2:\\przez node1 do S1};
+\end{tikzpicture}\\[4pt]
+{\small (b) awaria \emph{uplinku} node2}
+\end{minipage}

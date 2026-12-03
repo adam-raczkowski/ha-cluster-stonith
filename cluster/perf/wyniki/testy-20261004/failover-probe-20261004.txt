@@ -1,0 +1,71 @@
+Pomiar co 0.2 s, próg 0.5 s: vip=192.168.0.50, node1=192.168.0.10, node2=192.168.0.11
+vip (192.168.0.50): przerwa 1.23 s, utracone 5, od 11:06:24.154 do 11:06:25.380
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000150
+node2 (192.168.0.11): przerwa 27.45 s, utracone 131, od 11:08:35.959 do 11:09:03.407
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000118
+node2 (192.168.0.11): przerwa 30.56 s, utracone 146, od 11:09:03.407 do 11:09:33.970
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000098
+node1 (192.168.0.10): przerwa 30.70 s, utracone 146, od 11:09:03.672 do 11:09:34.371
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000283
+vip (192.168.0.50): przerwa 42.22 s, utracone 202, od 11:09:03.696 do 11:09:45.920
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000364
+vip (192.168.0.50): przerwa 2.07 s, utracone 9, od 11:28:41.084 do 11:28:43.153
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000192
+node1 (192.168.0.10): przerwa 59.47 s, utracone 285, od 11:31:03.222 do 11:32:02.689
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000038
+node2 (192.168.0.11): przerwa 0.61 s, utracone 2, od 13:25:38.628 do 13:25:39.242
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000127
+vip (192.168.0.50): przerwa 0.62 s, utracone 2, od 13:25:38.748 do 13:25:39.364
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000346
+node1 (192.168.0.10): przerwa 166.93 s, utracone 803, od 13:35:54.778 do 13:38:41.706
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000050
+node2 (192.168.0.11): przerwa 166.97 s, utracone 802, od 13:35:54.778 do 13:38:41.753
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000123
+vip (192.168.0.50): przerwa 166.92 s, utracone 802, od 13:35:54.839 do 13:38:41.764
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000142
+vip (192.168.0.50): przerwa 180.09 s, utracone 866, od 13:48:32.013 do 13:51:32.100
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000091
+node2 (192.168.0.11): przerwa 180.12 s, utracone 865, od 13:48:32.002 do 13:51:32.121
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000118
+node1 (192.168.0.10): przerwa 180.70 s, utracone 869, od 13:48:32.028 do 13:51:32.725
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000029
+vip (192.168.0.50): przerwa 24.37 s, utracone 116, od 14:00:35.086 do 14:00:59.455
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000120
+node2 (192.168.0.11): przerwa 99.62 s, utracone 478, od 14:00:35.103 do 14:02:14.721
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000148
+node2 (192.168.0.11): przerwa 1.66 s, utracone 7, od 14:02:14.921 do 14:02:16.577
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000101
+vip (192.168.0.50): przerwa 251.19 s, utracone 1209, od 14:24:02.006 do 14:28:13.191
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000029
+node1 (192.168.0.10): przerwa 323.89 s, utracone 1559, od 14:24:01.891 do 14:29:25.776
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000033
+node2 (192.168.0.11): przerwa 0.61 s, utracone 2, od 14:39:14.523 do 14:39:15.137
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000035
+vip (192.168.0.50): przerwa 22.87 s, utracone 109, od 14:39:19.398 do 14:39:42.264
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000026
+node2 (192.168.0.11): przerwa 107.13 s, utracone 514, od 14:39:19.353 do 14:41:06.485
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000034
+vip (192.168.0.50): przerwa 306.80 s, utracone 1476, od 14:54:57.987 do 15:00:04.787
+node2 (192.168.0.11): przerwa 306.64 s, utracone 1473, od 14:54:58.145 do 15:00:04.787
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000026
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000036
+node1 (192.168.0.10): przerwa 306.89 s, utracone 1477, od 14:54:58.070 do 15:00:04.956
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000030
+node1 (192.168.0.10): przerwa 276457.48 s, utracone 19, od 16:28:02.612 do 21:15:40.088
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000085
+node2 (192.168.0.11): przerwa 276457.40 s, utracone 18, od 16:28:02.688 do 21:15:40.089
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000012
+vip (192.168.0.50): przerwa 276457.54 s, utracone 19, od 16:28:02.557 do 21:15:40.097
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000030
+node1 (192.168.0.10): przerwa 0.84 s, utracone 0, od 21:49:44.097 do 21:49:44.934
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000111
+node2 (192.168.0.11): przerwa 0.87 s, utracone 0, od 21:49:44.170 do 21:49:45.039
+vip (192.168.0.50): przerwa 0.84 s, utracone 0, od 21:49:44.198 do 21:49:45.039
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000107
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000107
+node1 (192.168.0.10): przerwa 78798.62 s, utracone 21, od 22:30:15.791 do 20:23:34.411
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000026
+node2 (192.168.0.11): przerwa 78798.66 s, utracone 21, od 22:30:15.754 do 20:23:34.418
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000016
+vip (192.168.0.50): przerwa 78798.52 s, utracone 20, od 22:30:15.900 do 20:23:34.421
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000012

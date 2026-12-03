@@ -1,0 +1,551 @@
+\chapter{Projekt klastra}
+\label{chap:projekt}
+
+Wartości parametrów podane w~rozdziale, m.in. limity czasu, ustawienia replikacji oraz
+ograniczenia kolejności i~kolokacji zasobów, pochodzą z~konfiguracji działającego klastra, w~której przeprowadzono testy awarii i~testy
+wydajnościowe (rozdział~\ref{chap:testy-awarii}).
+
+\section{Architektura, sprzęt i~sieć}
+
+Fizyczną warstwę klastra tworzą dwa komputery w~układzie aktywny--pasywny, bez zasobów
+współdzielonych, połączone na dwa sposoby: przez sieć \acs{lan} na przełączniku i~przewodem
+bezpośrednim. Przewód nie służy tylko replikacji. Gdy węzeł straci łącze z~przełącznikiem, most
+Open vSwitch z~protokołem \acs{rstp} kieruje jego ruch przez przewód bezpośredni i~drugi
+węzeł.
+
+\subsection{Architektura ogólna}\label{sec:04-architektura}
+
+Klaster jest dwuwęzłowym układem aktywny--pasywny bez zasobów współdzielonych
+(ang.~\emph{shared-nothing}). Każdy węzeł ma własny dysk, a~spójność danych zapewnia
+synchroniczna replikacja urządzenia blokowego przez \ac{drbd}. Węzeł aktywny ma kopię danych
+w~roli \textit{Primary}, zamontowany system plików, uruchomioną usługę i~adres \ac{vip}
+\textit{192.168.0.50}, pod którym usługę widzą klienci. Węzeł pasywny utrzymuje aktualną kopię
+w~roli \textit{Secondary}. Role węzłów są symetryczne. Układ aktywny--pasywny z~replikacją jest
+typową konfiguracją Pacemakera dla dwóch węzłów~\cite{vanvugt2014}; inne architektury porównano
+w~rozdziale~\ref{chap:przeglad}.
+
+Przy utracie łączności między dwoma węzłami każda z~dwóch partycji ma połowę głosów i~nie
+odróżni awarii partnera od awarii łącza~\cite{tanenbaum2006}. Architekturę uzupełniają
+dwa elementy zewnętrzne (rysunek~\ref{fig:04-architektura}). Arbiter kworum (QDevice) na
+komputerze Raspberry~Pi daje trzeci głos i~przy podziale klastra przyznaje go jednej stronie.
+Urządzenie \ac{stonith} z~mikrokontrolerem ESP32 na polecenie węzła zwiera przekaźnikiem styki
+przycisku zasilania partnera i~wyłącza go, zanim drugi węzeł przejmie dane. Router, przełącznik
+i~serwer monitoringu Zabbix działają poza klastrem.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/04-architektura.tex}
+\caption[Architektura ogólna klastra]{Architektura ogólna klastra. Wszystkie urządzenia pracują
+w~jednej sieci LAN, węzły łączy dodatkowo kabel bezpośredni, a~przekaźniki K1 i~K2 są
+połączone ze stykami przycisków zasilania węzłów (opracowanie własne)}
+\label{fig:04-architektura}
+\end{figure}
+
+Projekt opiera się na czterech zasadach wynikających z~wymagań niezawodnościowych
+(rozdział~\ref{chap:wymagania}):
+\begin{enumerate}
+  \item Węzeł przejmuje zasoby partnera tylko po potwierdzonym ogrodzeniu. Przy niesprawnym
+        ogradzaniu usługa czeka, zamiast ryzykować rozejście się kopii danych
+        (ang.~\emph{split-brain}).
+  \item Pojedyncza awaria łącza lub urządzenia sieciowego nie prowadzi do ogradzania, ponieważ
+        komunikacja klastra i~łącze węzła z~przełącznikiem (ang.~\emph{uplink}) mają drogi
+        zapasowe.
+  \item O~tym, która partycja zachowa usługę po podziale klastra, decyduje głos arbitra.
+  \item W~ogradzaniu i~przełączaniu uczestniczą tylko węzły, arbiter i~urządzenie \ac{stonith}.
+        Administracja i~monitoring nie leżą na ścieżce krytycznej.
+\end{enumerate}
+
+Składniki węzłów i~arbitra pochodzą z~pakietów Ubuntu Server 26.04 LTS
+(tabela~\ref{tab:04-stos}). Pakiety dystrybucji upraszczają aktualizacje bezpieczeństwa
+i~odtworzenie węzła~\cite{nemeth2017}. Wyjątkami są agent Zabbix z~repozytorium producenta oraz
+oprogramowanie napisane w~ramach pracy, czyli agent ogradzający, kolektor usługi \ac{ot}
+i~zbieracz stanu klastra.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Warstwy oprogramowania klastra (opracowanie własne)}\label{tab:04-stos}
+\begin{tabularx}{\textwidth}{@{}P{3.1cm} P{5.2cm} L@{}}
+\toprule
+\textbf{Warstwa} & \textbf{Składnik i~wersja} & \textbf{Zadanie}\\
+\midrule
+System operacyjny & Ubuntu Server 26.04 LTS~\cite{ubuntu-server-docs}; na węzłach jądro 7.0.0-38 & platforma węzłów i~arbitra\\
+\liniaWiersza
+Komunikacja klastra & Corosync 3.1.9, transport \textit{knet} & członkostwo węzłów, wykrywanie awarii\\
+\liniaWiersza
+Kworum & \textit{corosync-qdevice} i~\textit{corosync-qnetd} 3.0.4 & trzeci głos rozstrzygający podział\\
+\liniaWiersza
+Zarządzanie zasobami & Pacemaker 3.0.1, \textit{pcs} 0.12.1 & rozmieszczanie zasobów, zlecanie ogradzania\\
+\liniaWiersza
+Replikacja danych & \ac{drbd} 8.4.11, \textit{drbd-utils} 9.22.0 & synchroniczna kopia urządzenia blokowego\\
+\liniaWiersza
+Sieć & Open vSwitch 3.7.1 & most z~protokołem \ac{rstp}\\
+\liniaWiersza
+Ogradzanie & agent \textit{fence\_esp32}, urządzenie ESP32 (\emph{firmware} 1.0.0) & potwierdzone wyłączenie węzła\\
+\liniaWiersza
+Usługa & PostgreSQL 18.6~\cite{postgresql-docs}, Mosquitto 2.0.22~\cite{mosquitto-docs}, kolektor w~Pythonie & historian instalacji przemysłowej\\
+\liniaWiersza
+Monitoring & Zabbix 7.4.15 (serwer i~\textit{zabbix-agent2}) & stan klastra, dostępność, powiadomienia\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Dobór sprzętu}\label{sec:04-sprzet}
+
+Węzłami są otrzymane nieodpłatnie komputery Dell OptiPlex 990 i~9010 w~obudowie SFF
+(inwentaryzacja w~rozdziale~\ref{chap:wymagania}). Nie mają kontrolera \ac{bmc} ani interfejsu
+\ac{ipmi}, przez co standardowy agent \textit{fence\_ipmilan} nie może ich ogrodzić, mają za to na
+płycie głównej złącze przycisku zasilania, do którego dołączono styki przekaźnika
+(rozdział~\ref{chap:stonith}). A~Intel~\ac{amt}? Płyty go obsługują, ale z~tej funkcji nie
+skorzystano, ponieważ celem pracy jest autorskie urządzenie \ac{stonith}, a~układ Management Engine
+w~wersjach~7 i~8 ma znane podatności~\cite{intel-sa-00075}.
+
+Węzły mają jednakowe dyski, ponieważ przy replikacji synchronicznej czas zapisu wyznacza wolniejsza
+kopia. Procesory należą do kolejnych generacji (Core i5-2400 i~i5-3570), a~w~układzie
+aktywny--pasywny każdy z~nich musi sam obsłużyć całą usługę. Przy 1000 symulowanych urządzeń
+procesor węzła aktywnego był obciążony średnio w~14,2\,\% i~w~69\,\% w~szczycie przy przejęciu
+usługi po awarii węzła (rozdział~\ref{chap:testy-awarii}). Jedynym interfejsem sieciowym na
+płytach jest Intel 82579LM (1\,GbE). Do łącza bezpośredniego między węzłami dokupiono
+niskoprofilowe karty \acs{PCIe} 2,5\,GbE. Przy zapisie sekwencyjnym łącze 2,5\,GbE ogranicza
+przepustowość replikowanego dysku do 306\,MB/s wobec 482\,MB/s bez replikacji, a~łącze 1\,GbE
+ograniczyłoby ją do mniej niż 125\,MB/s.
+
+Arbiter nie przechowuje danych i~potrzebuje jedynie łączności z~węzłami, więc wystarcza mu
+komputer jednopłytkowy, byle fizycznie odrębny i~z~osobnym zasilaniem: arbiter uruchomiony na
+węźle zabrałby klastrowi dwa z~trzech głosów przy awarii tego węzła.
+Laboratorium nie ma zasilacza \acs{ups}. Zanik zasilania węzła obsługuje ogradzanie
+(test T10).
+
+\newpage
+\subsection{Segmenty sieci i~adresacja}\label{sec:04-siec}\label{sec:04-adresacja}
+
+Sieć ma dwa segmenty fizyczne, sieć \acs{lan} na przełączniku S1 i~łącze bezpośrednie między
+węzłami (tabela~\ref{tab:04-adresacja}). Na kablu ramki bez znacznika tworzą sieć bezpośrednią
+węzłów, a~ramki ze znacznikiem \ac{vlan}~100 przedłużają sieć LAN między mostami programowymi
+węzłów.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Segmenty sieci i~plan adresacji (opracowanie własne)}\label{tab:04-adresacja}
+\begin{tabularx}{\textwidth}{@{}P{2.3cm} P{3.3cm} P{3.7cm} L@{}}
+\toprule
+\textbf{Segment} & \textbf{Adresacja} & \textbf{Nośnik} & \textbf{Przeznaczenie}\\
+\midrule
+LAN laboratorium & \textit{192.168.0.0/24}\newline brama i~DNS \textit{192.168.0.1}
+  & Ethernet 1\,GbE; na S1 ramki bez znacznika (VLAN~1); MTU~1500
+  & węzły, adres VIP, urządzenie STONITH, arbiter, monitoring, administracja; łącze~0 Corosync\\
+\liniaWiersza
+Sieć bezpośrednia & \textit{10.10.10.0/30}
+  & kabel 2,5\,GbE; ramki bez znacznika; MTU~9000
+  & replikacja DRBD, łącze~1 Corosync\\
+\liniaWiersza
+VLAN~100 & bez adresów IP
+  & ten sam kabel; znacznik 802.1Q; MTU~1500
+  & połączenie mostów obu węzłów (zapasowy \emph{uplink})\\
+\liniaWiersza
+Tunel WireGuard & \textit{10.20.0.1} (router)\newline \textit{10.20.0.2} (stacja)
+  & UDP~51822
+  & zapasowy dostęp administratora; na stacji podłączonej do LAN wyłączony\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Adres \ac{vip} musi należeć do podsieci klientów, ponieważ agent \textit{IPaddr2} przenosi go przez
+dodanie adresu do interfejsu nowego węzła i~rozgłoszenie powiązania z~adresem MAC, bez zmian
+w~trasowaniu. Z~tego powodu klienci, węzły, arbiter i~urządzenie \ac{stonith} są w~jednej sieci
+LAN. Inaczej replikacja i~aktywne łącze Corosync: biegną siecią bezpośrednią, bez urządzeń
+pośrednich, i~nie zależą od przełącznika, a~duże ramki (\ac{mtu} 9000~B) zmniejszają narzut przy
+przesyłaniu bloków \ac{drbd}. Adresy węzłów są statyczne, ponieważ łącze~0 Corosync korzysta z~nazw zapisanych
+w~\textit{/etc/hosts} i~nie może zależeć od serwera \acs{dhcp}.
+
+Ruch krytyczny dla spójności klastra ma dwie niezależne drogi (Corosync) albo drogę omijającą
+przełącznik (\ac{drbd}). Ogradzanie nie zależy od stacji administratora ani od monitoringu.
+Polecenie trafia do urządzenia \ac{stonith} przez LAN, a~potwierdzenie wyłączenia sprawdza oba
+adresy ogradzanego węzła, gdyż milczenie tylko jednego z~nich może wynikać z~awarii łącza. Arbiter
+jest osiągalny tylko przez LAN i~węzeł odcięty od tej sieci traci także jego głos.
+
+\newpage
+\subsection{Most Open vSwitch, RSTP i~zapasowy \emph{uplink}}\label{sec:04-rstp}\label{sec:04-topologia}
+
+Każdy węzeł ma jeden \emph{uplink} do przełącznika (karta \textit{eno1}, 1\,GbE) i~kartę
+\textit{enp1s0} połączoną kablem bezpośrednim z~drugim węzłem. Adres węzła leży na moście
+programowym \textit{br0} w~Open vSwitch, którego portami są \textit{eno1} i~podinterfejs
+\textit{enp1s0.100} z~ramkami \ac{vlan}~100 (rysunek~\ref{fig:04-interfejsy}). Ramki bez
+znacznika na tym samym kablu nie przechodzą przez most.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/04-interfejsy.tex}
+\caption[Interfejsy sieciowe węzłów]{Interfejsy sieciowe węzłów. Adres węzła i~adres VIP
+(na węźle aktywnym) znajdują się na moście \textit{br0} z~portami \textit{eno1}
+i~\textit{enp1s0.100} (opracowanie własne)}
+\label{fig:04-interfejsy}
+\end{figure}
+
+Przełącznik i~dwa mosty tworzą w~warstwie drugiej pętlę. Protokół \ac{rstp} utrzymuje jedno
+z~trzech łączy w~stanie blokowania i~otwiera je, gdy zawiedzie
+\emph{uplink}~\cite{ieee8021q2018,ovs-rstp}. W~teście T3 przerwa łączności trwała 0,62\,s.
+Korzeniem drzewa jest przełącznik, aby każdy węzeł używał na co dzień własnego \emph{uplinku},
+a~blokowane było łącze między węzłami. Przełącznik ma priorytet 32769 (domyślne 32768 plus
+numer \ac{vlan}~1). Mostom węzłów nadano priorytet 61440, ponieważ przy domyślnym 32768 węzeł
+wygrałby wybór korzenia. Przy równych kosztach ścieżek do korzenia port alternatywny powstaje po
+stronie mostu o~wyższym adresie MAC, czyli node2 (rysunek~\ref{fig:04-rstp}).
+
+\begin{figure}[H]
+\centering
+\input{rysunki/04-rstp.tex}
+\caption[Role portów RSTP]{Role portów RSTP. R oznacza port korzenia, D port wyznaczony (oba
+przekazują ruch), A~port alternatywny (blokuje ruch). (a)~Stan normalny. (b)~Po awarii
+\textit{eno1} node2 pracuje przez node1 (opracowanie własne)}
+\label{fig:04-rstp}
+\end{figure}
+
+Po awarii \emph{uplinku} \ac{rstp} odblokowuje łącze \ac{vlan}~100 i~węzeł pracuje przez
+sąsiada z~tym samym adresem, także z~adresem \ac{vip}. Nie trzeba przy tym przełączać usługi
+ani ogradzać węzła, gdyż aktywne łącze Corosync biegnie kablem bezpośrednim, a~znacznik \ac{vlan}
+oddziela ruch mostkowany, który \ac{rstp} może zablokować, od ruchu replikacji i~klastra. Most zbudowano w~Open vSwitch, ponieważ most jądra Linux obsługuje tylko
+klasyczny protokół STP z~czasem przełączenia 30--50\,s~\cite{ieee8021d}, a~demon \textit{mstpd}
+nie jest dostępny w~Ubuntu 26.04. Adres MAC mostu jest równy adresowi karty \textit{eno1}, ponieważ
+router ignoruje niezamówione komunikaty ARP i~po zmianie adresu węzeł straciłby łączność
+z~bramą. Przełącznik pracuje na ustawieniach zbliżonych do domyślnych (Rapid PVST+, porty
+dostępowe w~\ac{vlan}~1) i~można go zastąpić innym, o~ile przepuszcza ramki \ac{bpdu}.
+
+\section{Stos klastra, usługa OT i~monitoring}\label{sec:04-stos}
+
+Na warstwie fizycznej działa stos klastra: Corosync z~dwoma łączami i~arbitrem kworum,
+replikacja \acs{drbd} w~protokole~C i~zasoby Pacemakera powiązane ograniczeniami kolejności
+i~kolokacji.
+
+\subsection{Komunikacja i~kworum}\label{sec:04-corosync}\label{sec:04-kworum}
+
+Corosync uznaje węzeł za utracony, gdy komunikat kontrolny (ang.~\emph{token}) nie dotrze
+w~zadanym czasie, a~w~klastrze dwuwęzłowym kończy się to ogrodzeniem. Dlatego Corosync ma dwa
+niezależne łącza transportu \textit{knet} z~szyfrowaniem AES-256 i~uwierzytelnianiem SHA-256.
+Łączem aktywnym (łącze~1, priorytet~2) jest kabel bezpośredni, a~zapasowe łącze~0 biegnie przez
+LAN, więc po awarii przełącznika węzły nadal się widzą, a~po awarii kabla komunikacja przechodzi
+na LAN. Czasy wykrywania awarii pozostały domyślne (\textit{token} 3000\,ms, \textit{consensus}
+3600\,ms). Krótsze skróciłyby wprawdzie przerwę usługi, ale zwiększyłyby ryzyko fałszywego
+wykrycia awarii przy chwilowym przeciążeniu i~ogrodzenia sprawnego węzła~\cite{vanvugt2014}.
+
+Corosync ma dla dwóch węzłów tryb \textit{two\_node}, w~którym po podziale obie partycje
+zachowują kworum, a~o~wyniku decyduje wyścig ogradzania~\cite{votequorum}. Zamiast niego
+zastosowano arbitra, czyli usługę \textit{corosync-qnetd} na osobnym komputerze, z~którą węzły
+łączą się przez \textit{corosync-qdevice}~\cite{corosync-qdevice}. Kworum wymaga dwóch z~trzech
+głosów. Algorytm \textit{ffsplit} przy podziale na dwie równe części przyznaje głos arbitra
+dokładnie jednej z~nich. Najpierw decyduje heurystyka: głos dostaje partycja, z~której udaje
+się pingować router. Przy równym wyniku głos dostaje partycja z~węzłem o~najniższym
+identyfikatorze (node1). Węzeł, który stracił dostęp do sieci klientów, nie dostaje głosu
+arbitra. Połączenie z~arbitrem chroni \ac{tls} z~weryfikacją certyfikatu klienta. Partycja
+bez kworum zatrzymuje zasoby (domyślne \textit{no-quorum-policy=stop}).
+
+\subsection{Replikacja DRBD}\label{sec:04-drbd}
+
+Dane usługi leżą na replikowanym urządzeniu \textit{/dev/drbd0} z~systemem plików ext4
+(155\,GiB), montowanym w~\textit{/mnt/drbd} tylko na węźle w~roli \textit{Primary}. Replikacja
+biegnie wyłącznie kablem bezpośrednim, w~protokole~C. Zapis zostaje potwierdzony aplikacji
+dopiero wtedy, gdy znajdzie się na dyskach obu węzłów~\cite{drbd-guide}. \ac{rpo} na poziomie
+bloków wynosi zero. Każdy zapis trwa przez to dłużej (rozdział~\ref{chap:testy-awarii}).
+
+Zasób ma ustawienie \textit{fencing resource-and-stonith}. Węzeł \textit{Primary}, który traci
+połączenie z~partnerem, wstrzymuje zapisy i~wywołuje skrypt zakładający w~konfiguracji Pacemakera
+blokadę promocji kopii partnera. Zapisy wznawia dopiero po założeniu blokady, która uniemożliwia
+uruchomienie usługi na nieaktualnej kopii. Węzeł aktywny odcięty od klastra nie przyjmuje w~tym
+czasie zapisów. Po resynchronizacji blokada jest zdejmowana. W~trybie \textit{resource-only} taki
+węzeł przyjmowałby zapisy aż do ogrodzenia, a~po przejęciu usługi przez partnera te zapisy
+przepadłyby. Gdy urządzenie \ac{stonith} nie działa, usługa na odciętym węźle stoi. Polityki po
+rozejściu się kopii (\textit{after-sb-*}) rozstrzygają automatycznie tylko przypadek, w~którym jedna
+z~kopii nie ma zmian. W~pozostałych o~odrzuceniu danych decyduje administrator. Po błędzie dysku
+(\textit{on-io-error detach}) węzeł pracuje na kopii partnera.
+
+\subsection{Zasoby Pacemakera i~ich zależności}\label{sec:04-zasoby}\label{sec:04-pinglan}
+
+Pacemaker uruchamia zasoby opisane w~bazie \ac{cib} w~kolejności wynikającej
+z~ograniczeń~\cite{pacemaker-explained} (rysunek~\ref{fig:04-zasoby}). Klon promowalny
+\textit{DRBD\_r0-clone} działa na obu węzłach, ale rolę \textit{Promoted} ma najwyżej jeden i~to
+na nim montowany jest system plików, startuje grupa \textit{g\_ot} ze składnikami usługi \ac{ot},
+a~na końcu adres \textit{ClusterVIP}. Ograniczenia kolejności i~kolokacji są obowiązkowe
+(\textit{INFINITY}), a~zatrzymywanie przebiega w~odwrotnej kolejności niż start.
+Dane replikuje \ac{drbd}, dlatego składniki usługi są zasobami klasy \textit{systemd} bez
+specjalizowanych agentów.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/04-zasoby.tex}
+\caption[Zasoby klastra i~zależności między nimi]{Zasoby klastra i~zależności między nimi.
+Strzałki pionowe to ograniczenia kolejności i~kolokacji; zasoby STONITH działają niezależnie
+od usługi, każdy na węźle, którego nie ogradza (opracowanie własne)}
+\label{fig:04-zasoby}
+\end{figure}
+
+Ogradzanie realizują zasoby \textit{fence\_node1} i~\textit{fence\_node2} z~agentem
+\textit{fence\_esp32}, zgodnym z~interfejsem agentów ogradzających~\cite{fence-agent-api}. Zasób
+ogradzający dany węzeł nie może na nim działać, ponieważ węzeł w~awarii nie wykonałby własnego
+ogrodzenia. Pacemaker przejmuje zasoby ogradzanego węzła dopiero po zgłoszeniu sukcesu przez
+agenta~\cite{pacemaker-fencing}, a~ten zgłasza sukces dopiero wtedy, gdy węzeł przestaje
+odpowiadać na oba swoje adresy (rozdział~\ref{chap:stonith}). Akcją ogradzania jest wyłączenie
+(\textit{stonith-action=off}), po którym uszkodzony węzeł pozostaje wyłączony do decyzji
+administratora i~nie wywołuje kolejnych ogrodzeń. Ustawienie \textit{resource-stickiness=100}
+utrzymuje usługę na nowym węźle, gdy poprzedni wraca do klastra. Powrót usługi oznaczałby drugą
+przerwę.
+
+Corosync nie wykrywa sytuacji, w~której węzeł aktywny widzi partnera kablem bezpośrednim, ale
+stracił dostęp do sieci klientów. Wykrywa ją klon \textit{ping\_lan}, który co 10\,s wysyła
+zapytania ICMP do routera i~przełącznika i~za każdy osiągalny cel dodaje 1000 do atrybutu węzła
+\textit{pingd}. Reguła lokalizacji dodaje ten atrybut do punktacji roli \textit{Promoted} jako
+preferencję. Węzeł, który sam stracił łączność, oddaje usługę partnerowi, a~awaria routera albo
+przełącznika, widziana przez oba węzły, niczego nie przenosi. Zakaz zatrzymałby usługę na obu
+węzłach przy awarii samych celów pingu. Pomiary na węzłach nie są zsynchronizowane. Parametr
+\textit{dampen} opóźnia zapis atrybutu, aż zmianę zgłoszą oba węzły. Przy pierwotnych 5\,s klaster
+w~teście T7 przeniósł usługę na drugi węzeł i~po 6\,s z~powrotem. Po zwiększeniu wartości do
+30\,s klaster reaguje po ok. 30--40\,s, gdy łączność traci tylko jeden węzeł.
+
+\subsection{Zachowanie przy awariach}\label{sec:04-awarie}
+
+Ogradzanie następuje tylko przy awarii lub odcięciu węzła (tabela~\ref{tab:04-awarie}). Przerwa
+usługi dłuższa niż przy przełączeniu kontrolowanym (w~testach T4, T8 i~T10a od 23 do 29\,s)
+występuje tylko wtedy, gdy awaria lub odcięcie dotyczy węzła aktywnego. Przebieg i~wyniki testów
+podaje rozdział~\ref{chap:testy-awarii}.
+
+{\footnotesize
+\begin{longtable}{@{}P{2.9cm} P{6.6cm} P{2.6cm} P{1.8cm}@{}}
+\caption{Zaprojektowana reakcja klastra na awarie (opracowanie własne)}\label{tab:04-awarie}\\
+\toprule
+\textbf{Zdarzenie} & \textbf{Reakcja} & \textbf{Skutek dla usługi} & \textbf{Test}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Zdarzenie} & \textbf{Reakcja} & \textbf{Skutek dla usługi} & \textbf{Test}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+Przełączenie kontrolowane
+  & zatrzymanie zasobów i~start na drugim węźle, bez ogradzania
+  & przerwa ok. 7\,s & T1\\
+\liniaWiersza
+\emph{Uplink} jednego węzła
+  & RSTP otwiera \textit{enp1s0.100}, węzeł pracuje przez sąsiada
+  & przerwa łączności 0,62\,s & T3\\
+\liniaWiersza
+Kabel bezpośredni
+  & Corosync na łączu~0; węzeł \textit{Primary} blokuje promocję partnera, po powrocie resynchronizacja
+  & bez przerwy; brak redundancji danych & T2\\
+\liniaWiersza
+Przełącznik S1
+  & węzły widzą się łączem bezpośrednim (2 z~3 głosów); \textit{pingd} spada na obu, usługa zostaje
+  & niedostępna z~LAN; dane bezpieczne & T7\\
+\liniaWiersza
+Router
+  & \textit{pingd} spada na obu węzłach; nic się nie przenosi
+  & dostępna w~LAN & z~konfiguracji\\
+\liniaWiersza
+Arbiter QDevice
+  & klaster zachowuje 2 z~3 głosów
+  & bez przerwy & T5\\
+\liniaWiersza
+Węzeł pasywny
+  & węzeł aktywny ma 2 głosy i~ogradza partnera
+  & bez przerwy & ogrodzenie 2.10.2026\\
+\liniaWiersza
+Węzeł aktywny (awaria jądra, zawieszenie)
+  & węzeł pasywny ogradza partnera, promuje DRBD, uruchamia usługę i~adres VIP
+  & przerwa 24--29\,s & T4\\
+\liniaWiersza
+Zanik zasilania węzła aktywnego
+  & jak wyżej; impuls na płycie bez zasilania nie działa, agent potwierdza wyłączenie brakiem odpowiedzi
+  & przerwa 25,3\,s & T10a\\
+\liniaWiersza
+Izolacja węzła aktywnego
+  & partycja z~głosem arbitra ogradza drugą, partycja bez kworum zatrzymuje zasoby
+  & jak przy awarii węzła & T8\\
+\liniaWiersza
+Urządzenie STONITH
+  & monitor zasobów ogradzających zgłasza błąd; przy awarii węzła usługa czeka na urządzenie
+  & brak możliwości przełączenia & T6\\
+\liniaWiersza
+Składnik usługi OT
+  & awaria procesu: restart w~miejscu; nieudany start: cały stos na drugi węzeł
+  & przerwa 12--18\,s & T9 (przed zmianą kolejności)\\
+\end{longtable}
+}
+
+\newpage
+\subsection{Usługa OT}\label{sec:04-ot}\label{sec:04-ot-przeplyw}
+
+Usługą chronioną przez klaster jest symulowana instalacja przemysłowa z~historianem
+(rozdział~\ref{chap:wymagania}). Sterowniki \ac{plc}, dalej nazywane urządzeniami, wysyłają
+pomiary do brokera \ac{mqtt} pod adresem \ac{vip}, kolektor zapisuje je w~bazie PostgreSQL na
+dysku replikowanym, a~Zabbix przedstawia je na wykresach (rysunek~\ref{fig:04-ot}). Każdy
+pomiar niesie numer kolejny. Dzięki temu porównanie dziennika potwierdzeń symulatora z~bazą daje
+liczbę utraconych pomiarów potwierdzonych i~powtórzeń, przerwę zapisu oraz opóźnienie.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/04-ot.tex}
+\caption[Przepływ danych usługi OT]{Przepływ danych usługi OT. Kolektor potwierdza brokerowi
+wiadomości dopiero po zapisie w~bazie; dane brokera i~bazy leżą na DRBD (opracowanie własne)}
+\label{fig:04-ot}
+\end{figure}
+
+Symulator na stacji administratora odtwarza zadaną liczbę urządzeń. Każde w~stałym odstępie
+wysyła pomiar protokołem \ac{mqtt}~3.1.1 z~poziomem \ac{qos}~0 albo~1~\cite{mqtt311-spec}
+i~może przechowywać niepotwierdzone pomiary w~buforze. Własny klient \ac{mqtt} symulatora
+rejestruje stan każdego pomiaru (w~buforze, potwierdzony, wysłany ponownie). Broker przyjmuje
+urządzenia pod adresem \ac{vip} z~uwierzytelnianiem hasłem, a~kolektor na interfejsie lokalnym.
+Sesje i~kolejki brokera są trwałe i~leżą na \textit{/mnt/drbd}. Broker kolejkuje wiadomości
+odłączonego kolektora i~przenosi je razem z~usługą~\cite{mosquitto-conf}.
+
+Kolektor zapisuje pomiary partiami (do 500 wiadomości lub co 100\,ms) i~potwierdza je brokerowi
+dopiero po zatwierdzeniu transakcji, a~przy \textit{synchronous\_commit=on}~\cite{postgresql-wal}
+i~protokole~C potwierdzona wiadomość jest już na obu dyskach. Partie są konieczne. Transakcja na
+każdą wiadomość (1000 na sekundę przy 1000 urządzeń) nie zmieściłaby się w~czasie zapisu przez
+\ac{drbd}. Tabela
+pomiarów nie ma ograniczenia unikalności pary (urządzenie, numer), gdyż usuwanie powtórzeń
+ukryłoby mierzone zjawisko. Usługi mają stałe identyfikatory UID i~GID, ponieważ pliki na \ac{drbd}
+należą do numerów, które muszą być zgodne na obu węzłach.
+
+Projekt rozróżnia dwa rodzaje \ac{rpo}. \emph{RPO bloków} dotyczy replikacji i~w~protokole~C
+wynosi zero. \emph{RPO aplikacji} to liczba pomiarów potwierdzonych urządzeniom, których nie ma
+w~bazie. Broker potwierdza pomiar urządzeniu zaraz po odebraniu, a~kolektor zapisuje go dopiero
+z~kolejną partią. Przy nagłej awarii węzła ginie bieżąca partia kolektora, choć replikacja
+nie traci żadnego bloku. Przy przełączeniu kontrolowanym broker zapisuje stan przy zatrzymaniu,
+a~kolektor kończy partię. Po nagłej awarii broker na nowym węźle wczytuje stan z~ostatniego
+autozapisu (domyślnie co 1800\,s~\cite{mosquitto-conf}). Od zmiany kolejności startu
+(punkt~\ref{sec:04-vippoot}) broker nie ma w~chwili awarii kolejki dla odłączonego kolektora
+i~autozapis powoduje jedynie powtórzenia. W~kampanii testów z~\ac{qos}~1 i~buforem \ac{rpo}
+aplikacji przy awarii węzła wyniosło 0, od 1 do 12 oraz 34 pomiary przy 10, 100 i~1000
+urządzeń, czyli najwyżej jedną partię kolektora (rozdział~\ref{chap:testy-awarii}).
+
+\subsection{Kolejność startu: adres VIP po grupie OT}\label{sec:04-vippoot}\label{sec:04-ot-kolokacja}
+
+W~pierwotnym projekcie adres \ac{vip} startował zaraz po systemie plików, a~usługa \ac{ot} po
+nim (rysunek~\ref{fig:04-vippoot}, górny wiersz). Pierwszy przebieg kampanii z~przełączeniem
+kontrolowanym (A3-1) stracił 369 potwierdzonych pomiarów, choć zakładano
+\ac{rpo} aplikacji równe zeru. Urządzenia łączyły się z~brokerem na nowym węźle, zanim kolektor
+wznowił sesję, a~broker potwierdzał im pomiary, których nie dostarczał do sesji kolektora
+odtworzonej z~pliku trwałości.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/04-vippoot.tex}
+\caption[Kolejność startu zasobów przed zmianą i~po niej]{Kolejność startu zasobów przed
+zmianą i~po niej; zatrzymanie przebiega odwrotnie, a~kolektor przed zatrzymaniem zapisuje
+i~potwierdza odebrane wiadomości (opracowanie własne)}
+\label{fig:04-vippoot}
+\end{figure}
+
+Zamiast badać, jak broker traktuje odtworzone sesje, zmieniono projekt tak, by usunąć okno,
+w~którym urządzenia mają dostęp do brokera bez kolektora (rysunek~\ref{fig:04-vippoot}, dolny
+wiersz). Adres \ac{vip} startuje po całej grupie \textit{g\_ot}. Broker i~baza nasłuchują na
+adresie, którego węzeł jeszcze nie ma, dzięki ustawieniu jądra
+\textit{net.ipv4.ip\_nonlocal\_bind=1}. Kolektor zgłasza gotowość (\textit{Type=notify}) dopiero po
+potwierdzeniu subskrypcji przez broker. Przy zatrzymaniu najpierw znika adres, a~kolektor przed
+rozłączeniem zapisuje i~potwierdza odebrane wiadomości (do 5\,s). Trzy powtórzenia przebiegu A3
+po zmianie dały \ac{rpo} aplikacji równe zeru, bez powtórzonych pomiarów, przy przerwie usługi
+7,0--7,2\,s. Adres \ac{vip} czeka teraz na całą usługę, przez co przy przełączeniu
+kontrolowanym nie odpowiada ok. 7\,s zamiast ok. 1\,s i~znika na czas restartu usługi po
+awarii procesu. Ten sam porządek obowiązuje usługi dołączane w~przyszłości. Adres, pod którym
+klienci widzą usługę, startuje jako ostatni zasób w~łańcuchu.
+
+Kolokacje grupy \textit{g\_ot} są obowiązkowe i~mają domyślne ustawienie \textit{influence=true}.
+Od zmiany kolejności grupa jest kolokowana z~systemem plików \textit{DRBD\_FS}, a~adres \ac{vip}
+z~grupą; wcześniej stos wiązała kolokacja grupy z~adresem. Po awarii procesu, wykrytej przez
+monitor Pacemakera (co 15\,s), klaster uruchamia usługę ponownie na tym samym węźle. Inaczej jest
+przy nieudanym starcie. Wyklucza on węzeł od razu (domyślne
+\textit{start-failure-is-fatal=true}), a~obowiązkowa kolokacja przenosi wtedy na drugi węzeł cały
+stos, czyli \ac{drbd}, system plików, usługę i~adres. Wykluczenie trwa do ręcznego wyczyszczenia
+błędu, więc błąd obecny na obu węzłach daje najwyżej dwa przeniesienia. Przy osłabionym wiązaniu (\textit{influence=false} albo
+\textit{critical=false}) nieudany start zatrzymałby tylko usługę. Warianty porównano symulacją
+(\textit{crm\_simulate}) na kopii konfiguracji. Przyjęto wariant domyślny z~prostego powodu: \ac{drbd} i~adres
+\ac{vip} istnieją po to, by działała usługa \ac{ot}. Błąd dotyczący jednego węzła, np. po
+aktualizacji pakietu wykonanej najpierw na jednym z~nich, klaster usuwa sam, przenosząc usługę.
+Wynikające z~tego zasady zmian w~działającej usłudze podaje rozdział~\ref{chap:implementacja}.
+
+\subsection{Monitoring i~powiadomienia}\label{sec:04-monitoring}\label{sec:04-zabbix}\label{sec:04-powiadomienia}
+
+Serwer Zabbix~7.4~\cite{zabbix-manual} działa w~maszynie wirtualnej na stacji administratora,
+poza klastrem. Serwer uruchomiony na węźle znikałby razem z~nim w~chwili awarii, którą ma
+zgłosić. Stan klastra odczytują polecenia wymagające uprawnień administratora, których agent
+Zabbixa nie ma. Na każdym węźle zbieracz stanu klastra (\textit{cluster-state-dump}) co 15\,s
+zapisuje do pliku migawkę stanu \ac{drbd}, kworum, łączy Corosync, zasobów Pacemakera, historii
+ogradzania i~portów \ac{rstp}. Agent czyta ten plik. Urządzenie \ac{stonith}, arbitra,
+przełącznik, router i~usługę \ac{ot} serwer sprawdza bezpośrednio.
+
+Usługa i~stan klastra zmieniają położenie przy przełączeniu. Host \textit{klaster} oblicza stan
+z~danych obu węzłów i~pomija węzeł, który od 90\,s nie dostarczył migawki, gdyż dane ogrodzonego
+węzła byłyby nieaktualne. Zapytania do bazy historiana serwer wysyła przez adres \ac{vip}
+i~sterownik \ac{odbc}. Jedna pozycja Zabbixa obejmuje w~ten sposób wszystkie przełączenia
+i~mierzy usługę tą samą drogą, którą korzystają urządzenia. Dostępność liczy moduł usług Zabbixa
+z~celem \ac{sla} 99,9\,\% dostępności dziennej. Klaster uznaje się za niedostępny dopiero przy
+problemie o~ważności wysokiej lub katastrofie. Zabbix odpytuje najczęściej co sekundę. Krótsze
+przerwy mierzy sonda na stacji administratora próbkująca co 0,2\,s.
+
+Trzecie założenie pracy, powiadamianie o~awariach, realizują powiadomienia e-mail z~serwera
+Zabbix (\ac{smtp} ze STARTTLS) zamiast wiadomości wysyłanych przez mikrokontroler do
+komunikatora. Wiadomość dotyczy problemów o~ważności co najmniej „ostrzeżenie”, przychodzi też
+po ich rozwiązaniu i~potwierdzeniu, zawiera instrukcję postępowania, a~gdy problem o~ważności
+wysokiej lub katastrofy pozostaje niepotwierdzony, wraca co godzinę.
+Urządzenie \ac{stonith} nie wysyła powiadomień, ponieważ jego oprogramowanie nie obsługuje \ac{tls},
+którego wymagają interfejsy komunikatorów w~Internecie. Urządzenie zna też tylko własne
+impulsy i~nie widzi stanu klastra, np. utraty kworum.
+
+\newpage
+\subsection{Uzasadnienie decyzji projektowych}\label{sec:04-decyzje}
+
+Sposób realizacji założeń pracy (tabela~\ref{tab:01-zalozenia}) w~projekcie podaje
+tabela~\ref{tab:04-zalozenia}.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Założenia pracy a~ich realizacja w~projekcie]{Założenia pracy a~ich realizacja
+w~projekcie (opracowanie własne)}
+\label{tab:04-zalozenia}
+\begin{tabularx}{\textwidth}{@{}c L@{}}
+\toprule
+\textbf{Nr} & \textbf{Realizacja}\\
+\midrule
+1 & dwa komputery Dell OptiPlex z~Pacemakerem i~Corosync; replikacja \acs{drbd} w~protokole~C
+    po bezpośrednim kablu 2,5\,GbE; arbiter QDevice na Raspberry~Pi\\
+\liniaWiersza
+2 & urządzenie \acs{stonith} z~ESP32, modułem Ethernet W5500 i~dwoma przekaźnikami na stykach
+    przycisków zasilania; agent \textit{fence\_esp32} zgodny z~Fence Agent API\\
+\liniaWiersza
+3 & alarmy e-mail systemu monitoringu Zabbix; komunikator jako rozszerzenie\\
+\liniaWiersza
+4 & scenariusze testowe z~awariami łączy i~zanikiem zasilania węzła aktywnego; przerwa usługi
+    i~straty danych mierzone sondami po stronie klienta; obciążenie węzłów z~\textit{vmstat}
+    i~wykresów systemu Zabbix\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Wybór architektury \emph{shared-nothing}, arbitra QDevice, protokołu~C i~systemu Zabbix
+uzasadniono w~rozdziale~\ref{chap:przeglad}, a~decyzje dotyczące urządzenia \ac{stonith}
+i~agenta w~rozdziale~\ref{chap:stonith}.
+
+Decyzje dotyczące sieci podporządkowano jednej zasadzie: pojedyncza awaria łącza albo
+przełącznika nie może rozdzielić klastra ani wywołać ogradzania. Dlatego Corosync ma dwa łącza
+zamiast jednego przez \ac{lan}, z~aktywnym na przewodzie bezpośrednim, a~replikacja biegnie
+wyłącznie tym przewodem (2,5\,GbE, \ac{mtu} 9000), bez konkurencji z~ruchem usługi
+i~niezależnie od przełącznika. Węzeł, który straci łącze z~przełącznikiem, korzysta
+z~zapasowego \emph{uplinku} w~\ac{vlan}~100 i~nie wymaga przełączania usługi ani ogradzania.
+Druga karta podłączona do przełącznika nie chroniłaby przed jego awarią, a~most jądra Linux
+obsługuje tylko klasyczny STP z~przełączeniem w~30--50\,s, stąd Open vSwitch z~\ac{rstp}.
+Mosty węzłów mają priorytet 61440 zamiast domyślnego 32768, żeby korzeniem pozostał
+przełącznik. Zasób \textit{ping\_lan} jest tylko preferencją z~\textit{dampen=30s}, a~nie
+zakazem z~\textit{dampen=5s}, więc usługa przenosi się dopiero wtedy, gdy łączność traci
+jeden węzeł.
+
+Druga grupa decyzji chroni dane i~usługę w~stanach niejednoznacznych. Przy
+\textit{fencing resource-and-stonith}, a~nie \textit{resource-only}, odcięty węzeł aktywny nie
+przyjmie zapisów, które przepadłyby po jego ogrodzeniu. Zachowawcze polityki \textit{after-sb-*}
+zostawiają decyzję o~odrzuceniu zmienionych danych człowiekowi. Ogrodzony węzeł zostaje
+wyłączony (\textit{stonith-action=off}), aby uszkodzony nie wracał sam do klastra,
+a~\textit{resource-stickiness=100} zamiast domyślnego 0 oszczędza usłudze drugiej przerwy po
+jego powrocie. Obowiązkowe kolokacje grupy \textit{g\_ot} z~domyślnym wpływem, bez
+\textit{influence=false} i~\textit{critical=false}, przenoszą cały stos na sprawny węzeł po
+nieudanym starcie. Adres \ac{vip} startuje po grupie, aby urządzenia nie trafiały do brokera,
+zanim kolektor będzie gotowy; przed tą zmianą przełączenie kontrolowane straciło 369 pomiarów.
+Monitoring łączy stan z~obu węzłów, żeby po ogrodzeniu jednego z~nich nie pokazywać
+nieaktualnych danych, a~powiadomienia wysyła e-mailem Zabbix, gdyż urządzenie \ac{stonith} nie
+ma \ac{tls} ani obrazu całego klastra.

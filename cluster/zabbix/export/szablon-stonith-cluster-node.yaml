@@ -1,0 +1,854 @@
+zabbix_export:
+  version: '7.4'
+  template_groups:
+    - uuid: 44bfe3ac6fec499d81dcccb86151f6ff
+      name: 'Templates/Lab STONITH'
+  templates:
+    - uuid: 24f276844e4542faa413fc4f7ea50c5e
+      template: 'STONITH cluster node'
+      name: 'STONITH cluster node'
+      groups:
+        - name: 'Templates/Lab STONITH'
+      items:
+        - uuid: 38b529ae8f8e404a843ac857cdae4d45
+          name: 'Corosync: łącze 0 (LAN) połączone'
+          key: 'cluster.metric[corosync.link0]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: połączenie'
+          tags:
+            - tag: component
+              value: corosync
+          triggers:
+            - uuid: 044a49fc8d704eae92e32c25c837ca7e
+              expression: 'last(/STONITH cluster node/cluster.metric[corosync.link0])=0'
+              name: '{HOST.NAME}: łącze Corosync 0 (LAN) rozłączone'
+              priority: WARNING
+              description: |
+                Corosync nie widzi partnera przez LAN; klaster działa dalej na łączu 1 (kabel 2,5G). Sprawdź uplink
+                eno1, przełącznik i `corosync-cfgtool -s`. Krótkie rozłączenie przy przebudowie drzewa RSTP
+                (np. po wpięciu kabla) jest znane i nieszkodliwe.
+              tags:
+                - tag: component
+                  value: corosync
+        - uuid: df182deda9a742bb89f44443cf516187
+          name: 'Corosync: zerwania łącza 0 od startu'
+          key: 'cluster.metric[corosync.link0_downs]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: corosync
+          triggers:
+            - uuid: bc3e0075a046421eace19a17fc647aef
+              expression: 'change(/STONITH cluster node/cluster.metric[corosync.link0_downs])>0'
+              name: '{HOST.NAME}: łącze Corosync 0 (LAN) chwilowo się zerwało'
+              priority: INFO
+              description: |
+                Licznik zerwań łącza LAN wzrósł — łącze zniknęło na chwilę krótszą niż okres zbieracza (np. przy
+                przebudowie drzewa RSTP po wpięciu kabla). Klaster działał na łączu 1. Powtarzające się zerwania:
+                sprawdź kabel, port przełącznika i `corosync-cmapctl -m stats | grep link0`.
+              tags:
+                - tag: component
+                  value: corosync
+        - uuid: 3ffecde25bad42bb8821183c38709cea
+          name: 'Corosync: opóźnienie łącza 0 (LAN)'
+          key: 'cluster.metric[corosync.link0_latency]'
+          delay: 30s
+          value_type: FLOAT
+          units: s
+          tags:
+            - tag: component
+              value: corosync
+        - uuid: b2d3fb323e194abab44354207784fb79
+          name: 'Corosync: łącze 1 (kabel 2,5G) połączone'
+          key: 'cluster.metric[corosync.link1]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: połączenie'
+          tags:
+            - tag: component
+              value: corosync
+          triggers:
+            - uuid: dfe43b03ac714a22892a77146eea7323
+              expression: 'last(/STONITH cluster node/cluster.metric[corosync.link1])=0'
+              name: '{HOST.NAME}: łącze Corosync 1 (kabel 2,5G) rozłączone'
+              priority: AVERAGE
+              description: |
+                Zerwany kabel bezpośredni (enp1s0): Corosync działa przez LAN, ale DRBD replikuje tylko tym kablem —
+                spodziewaj się też alarmu o replikacji. Sprawdź `ip -br link show enp1s0` na obu węzłach i kabel.
+              tags:
+                - tag: component
+                  value: corosync
+        - uuid: e31fb6b020a7432a9a249e85917ba671
+          name: 'Corosync: zerwania łącza 1 od startu'
+          key: 'cluster.metric[corosync.link1_downs]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: corosync
+          triggers:
+            - uuid: 7e0f836d4ce84542a9157bf54d0f570c
+              expression: 'change(/STONITH cluster node/cluster.metric[corosync.link1_downs])>0'
+              name: '{HOST.NAME}: łącze Corosync 1 (kabel 2,5G) chwilowo się zerwało'
+              priority: INFO
+              description: |
+                Licznik zerwań kabla 2,5G wzrósł — krótka utrata łącza bezpośredniego (DRBD mogło się rozłączyć
+                i zsynchronizować). Powtarzające się zerwania: kabel i karty enp1s0 (`ethtool enp1s0`).
+              tags:
+                - tag: component
+                  value: corosync
+        - uuid: 0dd8b12862ce4bada4c240b127805f70
+          name: 'Corosync: opóźnienie łącza 1 (kabel 2,5G)'
+          key: 'cluster.metric[corosync.link1_latency]'
+          delay: 30s
+          value_type: FLOAT
+          units: s
+          tags:
+            - tag: component
+              value: corosync
+        - uuid: e4bdb6d4fce44d48900d51355bd9619d
+          name: 'Corosync: połączone łącza'
+          key: 'cluster.metric[corosync.links_connected]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: corosync
+        - uuid: a9daacc47bd44e00bb7298ccddca8eed
+          name: 'DRBD: stan połączenia'
+          key: 'cluster.metric[drbd.cs]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: drbd
+          triggers:
+            - uuid: f8460fc553404f2583fa5c6927a28689
+              expression: 'find(/STONITH cluster node/cluster.metric[drbd.cs],,"like","StandAlone")=1'
+              name: 'DRBD na {HOST.NAME}: StandAlone — możliwy split-brain'
+              priority: DISASTER
+              description: |
+                DRBD przestał się łączyć z partnerem; zwykle po split-brain. NIE promuj ręcznie żadnej strony.
+                1) `cat /proc/drbd` i `journalctl -k | grep -i split` na obu węzłach. 2) Ustal, który węzeł ma
+                właściwe dane (ten z usługą/VIP). 3) `pcs property set maintenance-mode=true`. 4) Na węźle do
+                odrzucenia: `drbdadm disconnect r0; drbdadm secondary r0; drbdadm connect --discard-my-data r0`,
+                na drugim (jeśli StandAlone): `drbdadm connect r0`. 5) Po resynchronizacji (UpToDate/UpToDate)
+                `pcs property set maintenance-mode=false`.
+              tags:
+                - tag: component
+                  value: drbd
+        - uuid: 55b11b9b75b64647b9d2230dc5fd29ec
+          name: 'DRBD: dysk lokalny'
+          key: 'cluster.metric[drbd.disk]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: bc198ca5f2144eec92c874990b693ef0
+          name: 'DRBD: zapis na dysk lokalny'
+          key: 'cluster.metric[drbd.dw]'
+          delay: 30s
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+            - type: CHANGE_PER_SECOND
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 5555565c8a574e8193212612068e96da
+          name: 'DRBD: replikacja odbierana'
+          key: 'cluster.metric[drbd.nr]'
+          delay: 30s
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+            - type: CHANGE_PER_SECOND
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: e7819eeae2d44b1a83b66479b12dc52c
+          name: 'DRBD: replikacja wysyłana'
+          key: 'cluster.metric[drbd.ns]'
+          delay: 30s
+          value_type: FLOAT
+          units: Bps
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+            - type: CHANGE_PER_SECOND
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 9272b4c220e948a4b44bfcb9cc364d91
+          name: 'DRBD: replikacja spójna (Connected, UpToDate/UpToDate)'
+          key: 'cluster.metric[drbd.ok]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: replikacja'
+          tags:
+            - tag: component
+              value: drbd
+          triggers:
+            - uuid: 87b8ec1259d74d57b77f278f39fcd41b
+              expression: 'last(/STONITH cluster node/cluster.metric[drbd.ok])=0'
+              name: 'DRBD na {HOST.NAME}: replikacja niespójna lub zerwana'
+              priority: HIGH
+              description: |
+                Replikacja nie jest w stanie Connected z dyskami UpToDate/UpToDate. Sprawdź `cat /proc/drbd` na obu
+                węzłach. SyncSource/SyncTarget po powrocie węzła to normalna resynchronizacja (postęp na stronie
+                „Klaster”). WFConnection — partner niedostępny lub zerwany kabel 2,5G (`ip -br link show enp1s0`).
+                StandAlone — patrz alarm o split-brain.
+              tags:
+                - tag: component
+                  value: drbd
+        - uuid: 23f26afc4cf94a1594548c68da0ec395
+          name: 'DRBD: dane niezsynchronizowane'
+          key: 'cluster.metric[drbd.oos]'
+          delay: 30s
+          units: B
+          preprocessing:
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: ba7320fe64634f7c90a4d7825c9bb4a9
+          name: 'DRBD: dysk partnera'
+          key: 'cluster.metric[drbd.peer_disk]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 17d4b1da6550496889042a87d0f17f0c
+          name: 'DRBD: rola'
+          key: 'cluster.metric[drbd.role]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 49e257a65a574afc83d84bdd4a936739
+          name: 'DRBD: czas do końca synchronizacji'
+          key: 'cluster.metric[drbd.sync_eta]'
+          delay: 30s
+          units: s
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 63bedf82d7624db3b6b0d2a0604ee9df
+          name: 'DRBD: postęp synchronizacji'
+          key: 'cluster.metric[drbd.sync_pct]'
+          delay: 30s
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 64c771b39b644cfb9ce29e7eb0443ff0
+          name: 'DRBD: wolne miejsce w systemie plików'
+          key: 'cluster.metric[fs.free]'
+          delay: 30s
+          value_type: FLOAT
+          units: B
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: 426b70de570c4002b00bd355d3a82a0e
+          name: 'DRBD: system plików zamontowany na tym węźle'
+          key: 'cluster.metric[fs.mounted]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: montowanie'
+          tags:
+            - tag: component
+              value: drbd
+        - uuid: ea49fd1c03c14132bdf0045506d9adcc
+          name: 'DRBD: zajętość systemu plików'
+          key: 'cluster.metric[fs.used_pct]'
+          delay: 30s
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: drbd
+          triggers:
+            - uuid: f428cc3a54204bdc9370093f36282270
+              expression: 'last(/STONITH cluster node/cluster.metric[fs.used_pct])>80'
+              name: 'DRBD na {HOST.NAME}: system plików zajęty w ponad 80%'
+              priority: WARNING
+              description: |
+                Na `/mnt/drbd` zostało mniej niż 20% miejsca. Sprawdź `du -sh /mnt/drbd/*` na węźle Primary.
+                Przy kopiach restic: `restic forget --prune` lokalnie na węźle (klienci w trybie tylko-dopisywanie
+                nie usuwają starych kopii).
+              tags:
+                - tag: component
+                  value: drbd
+            - uuid: 678091474505471385667628dbc7e96f
+              expression: 'last(/STONITH cluster node/cluster.metric[fs.used_pct])>90'
+              name: 'DRBD na {HOST.NAME}: system plików zajęty w ponad 90%'
+              priority: HIGH
+              description: |
+                Krytycznie mało miejsca na `/mnt/drbd` — przy zapełnieniu usługi przestaną zapisywać. Zwolnij miejsce
+                jak przy alarmie 80% albo powiększ wolumin (LVM `vg_cluster/lv_drbd` na obu węzłach, potem
+                `drbdadm resize r0` i `resize2fs /dev/drbd0` na Primary).
+              tags:
+                - tag: component
+                  value: drbd
+        - uuid: a18e23b42b7c417da69264be464c55cd
+          name: 'Zapora węzła (nftables inet klaster) wczytana'
+          key: 'cluster.metric[fw.active]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: zapora'
+          tags:
+            - tag: component
+              value: security
+          triggers:
+            - uuid: 8c50c7aa84244479be972ab88ca06af7
+              expression: 'max(/STONITH cluster node/cluster.metric[fw.active],5m)=0'
+              name: '{HOST.NAME}: zapora węzła nie jest wczytana'
+              priority: WARNING
+              description: |
+                Tabela nftables `inet klaster` nie istnieje od 5 minut — węzeł przyjmuje ruch z całego LAN (pcsd,
+                SSH). `systemctl status nftables-klaster`; wczytanie: `systemctl restart nftables-klaster`.
+                Jeśli zapora została zdjęta celowo (np. awaryjne wycofanie po zmianie reguł), sprawdź
+                `/etc/nftables-klaster.nft` (`nft -c -f`) i wczytaj ją ponownie.
+              tags:
+                - tag: component
+                  value: security
+        - uuid: 36fd84ff88164142a7640992492bf68a
+          name: 'Pacemaker: zasoby zablokowane'
+          key: 'cluster.metric[pcmk.blocked]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: e271c6fe75ae4e23969655847e9ce3fd
+          name: 'Pacemaker: DC'
+          key: 'cluster.metric[pcmk.dc]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: 794d30beb82d446eb60ace77fea99412
+          name: 'Pacemaker: zasoby w stanie awarii'
+          key: 'cluster.metric[pcmk.failed_resources]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: 4f10955469f841f1beeac4eee06d43fc
+          name: 'Pacemaker: nieudane akcje'
+          key: 'cluster.metric[pcmk.failures]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: pacemaker
+          triggers:
+            - uuid: af77db1b460640d3a1e2a121ed94fbff
+              expression: 'last(/STONITH cluster node/cluster.metric[pcmk.failures])>0'
+              name: '{HOST.NAME}: nieudane akcje zasobów w Pacemakerze'
+              priority: WARNING
+              description: |
+                W `pcs status` są „Failed Resource Actions”. Przeczytaj przyczynę (`pcs status --full`,
+                `journalctl -u pacemaker`), usuń ją, potem `pcs resource cleanup`.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - uuid: cb517daf0b4540ef8b316302a416d43a
+          name: 'Pacemaker: tryb konserwacji'
+          key: 'cluster.metric[pcmk.maintenance]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: konserwacja'
+          tags:
+            - tag: component
+              value: pacemaker
+          triggers:
+            - uuid: cea7f8c484084c6699eef031c281fadd
+              expression: 'last(/STONITH cluster node/cluster.metric[pcmk.maintenance])=1'
+              name: '{HOST.NAME}: klaster w trybie konserwacji'
+              priority: WARNING
+              description: |
+                maintenance-mode=true: Pacemaker nie zarządza zasobami (nie przełączy ich przy awarii). Po pracach:
+                `pcs property set maintenance-mode=false`.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - uuid: 0c0b617b315b45d296667bd282cfe038
+          name: 'Pacemaker: węzły online'
+          key: 'cluster.metric[pcmk.nodes_online]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: pacemaker
+          triggers:
+            - uuid: 5f82174e04c146f1b3bc8d3850a5104b
+              expression: 'last(/STONITH cluster node/cluster.metric[pcmk.nodes_online])<{$CLUSTER.NODES}'
+              name: '{HOST.NAME}: nie wszystkie węzły online w Pacemakerze'
+              priority: AVERAGE
+              description: |
+                Jeden węzeł jest offline albo w standby (`pcs status`). Jeśli to nie planowane prace, sprawdź
+                zasilanie i sieć węzła; po ogrodzeniu węzeł zostaje wyłączony — włącz go panelem (`on`).
+              tags:
+                - tag: component
+                  value: pacemaker
+        - uuid: 1356ad2848cf499d859a57668aa272bb
+          name: 'Pacemaker: pingd (łączność LAN)'
+          key: 'cluster.metric[pcmk.pingd]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: pacemaker
+          triggers:
+            - uuid: c439438472ab419e8af09646f182af19
+              expression: 'last(/STONITH cluster node/cluster.metric[pcmk.pingd])<{$PINGD.FULL}'
+              name: '{HOST.NAME}: niepełna łączność LAN (pingd)'
+              priority: WARNING
+              description: |
+                Węzeł nie pinguje routera lub przełącznika (zasób ping_lan). Reguła pingd przenosi usługę na węzeł
+                z lepszą łącznością. Sprawdź `attrd_updater -Q -n pingd -A` i drogę do 192.168.0.1 i 192.168.0.3.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - uuid: 41df7ac938584fa2ace9df1b1facceee
+          name: 'Pacemaker: węzeł DRBD Promoted'
+          key: 'cluster.metric[pcmk.promoted_node]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: e127d1177d1c412393fa6e53868a14a8
+          name: 'Pacemaker: działa'
+          key: 'cluster.metric[pcmk.running]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: działa'
+          tags:
+            - tag: component
+              value: pacemaker
+          triggers:
+            - uuid: 15f57d337596427888943830ef507d09
+              expression: 'last(/STONITH cluster node/cluster.metric[pcmk.running])=0'
+              name: '{HOST.NAME}: Pacemaker nie działa'
+              priority: HIGH
+              description: |
+                Na węźle nie działa Pacemaker (zatrzymany ręcznie, awaria lub restart przez needrestart). Sprawdź
+                `systemctl status pacemaker corosync` i `journalctl -u pacemaker -n 50`. Start: `pcs cluster start`.
+              tags:
+                - tag: component
+                  value: pacemaker
+        - uuid: 7bbd04cbc43543e0843c9cc3a0f39b8f
+          name: 'STONITH: włączony w klastrze'
+          key: 'cluster.metric[pcmk.stonith_enabled]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: włączony'
+          tags:
+            - tag: component
+              value: stonith
+          triggers:
+            - uuid: 975982a2f7354f29a3cc3dea030274f7
+              expression: 'last(/STONITH cluster node/cluster.metric[pcmk.stonith_enabled])=0'
+              name: '{HOST.NAME}: STONITH wyłączony'
+              priority: HIGH
+              description: |
+                stonith-enabled=false — klaster nie ogrodzi węzła przy awarii i może uruchomić usługę na dwóch
+                węzłach naraz. Przywróć: `pcs property set stonith-enabled=true`.
+              tags:
+                - tag: component
+                  value: stonith
+        - uuid: 45a654c5cf0541c3a4a2e7ccbe9b5bd7
+          name: 'STONITH: zasoby ogradzające uruchomione'
+          key: 'cluster.metric[pcmk.stonith_started]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: stonith
+        - uuid: f26dac60d63048bda50e889b5d82844c
+          name: 'STONITH: zasoby ogradzające (wszystkie)'
+          key: 'cluster.metric[pcmk.stonith_total]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: stonith
+        - uuid: 90efca0054ab4d57b241997ed26da76c
+          name: 'Pacemaker: zasoby niezarządzane'
+          key: 'cluster.metric[pcmk.unmanaged]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: 6984137ebeaa484588871797755d3a80
+          name: 'Pacemaker: węzeł z VIP'
+          key: 'cluster.metric[pcmk.vip_node]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: 1d85f4cfa8b949c18ed257be5e12db40
+          name: 'Pacemaker: partycja z kworum'
+          key: 'cluster.metric[pcmk.with_quorum]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: kworum'
+          tags:
+            - tag: component
+              value: pacemaker
+        - uuid: 17c9c1f657984acebcdd4c3fcc8de230
+          name: 'QDevice: połączony z QNetd'
+          key: 'cluster.metric[qdevice.connected]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: połączenie'
+          tags:
+            - tag: component
+              value: qdevice
+          triggers:
+            - uuid: e35b44323f904df58187e84b6db1e94c
+              expression: 'max(/STONITH cluster node/cluster.metric[qdevice.connected],1m)=0'
+              name: '{HOST.NAME}: QDevice rozłączony od ponad minuty'
+              priority: AVERAGE
+              description: |
+                Węzeł nie ma połączenia z QNetd na Raspberry Pi (192.168.0.12:5403). Klaster działa, ale przy
+                kolejnej awarii (utrata łączności między węzłami) zabraknie trzeciego głosu. Sprawdź ping do Pi,
+                `corosync-qdevice-tool -s` i czy Pi ma zasilanie.
+              tags:
+                - tag: component
+                  value: qdevice
+        - uuid: aca0c986721b4662ac2b30c4845b15df
+          name: 'QDevice: stan'
+          key: 'cluster.metric[qdevice.state]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: qdevice
+        - uuid: 2953ff06b0874e1198b146843116d9f4
+          name: 'Corosync: kworum'
+          key: 'cluster.metric[quorum.quorate]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: kworum'
+          tags:
+            - tag: component
+              value: corosync
+          triggers:
+            - uuid: 3b64769b97894c87ad9f703f96ba6280
+              expression: 'max(/STONITH cluster node/cluster.metric[quorum.quorate],1m)=0'
+              name: '{HOST.NAME}: brak kworum Corosync'
+              priority: DISASTER
+              description: |
+                Węzeł nie ma kworum: nie widzi partnera ani QDevice. Pacemaker zatrzymuje na nim zasoby, a węzeł
+                z kworum może go ogrodzić. Sprawdź `corosync-quorumtool -s`, `corosync-cfgtool -s` i
+                `corosync-qdevice-tool -s`; czy działa sieć LAN, kabel 2,5G i Raspberry Pi (192.168.0.12).
+              tags:
+                - tag: component
+                  value: corosync
+        - uuid: 962d10e6f17b44aea70d82f1f23e262c
+          name: 'Corosync: głosy'
+          key: 'cluster.metric[quorum.total]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: corosync
+        - uuid: 6c95f9aa614443e19f4cde18c2838f32
+          name: 'RSTP: ruch przez sąsiada (zapasowy uplink VLAN 100)'
+          key: 'cluster.metric[rstp.backup_active]'
+          delay: 30s
+          valuemap:
+            name: 'Lab: uplink'
+          tags:
+            - tag: component
+              value: rstp
+          triggers:
+            - uuid: b5fa192902af44cf89c813e132c4796c
+              expression: 'last(/STONITH cluster node/cluster.metric[rstp.backup_active])=1'
+              name: '{HOST.NAME}: awaria uplinku eno1 — ruch przez sąsiada (VLAN 100)'
+              priority: AVERAGE
+              description: |
+                Węzeł stracił własny uplink do przełącznika; ruch LAN idzie przez sąsiada kablem 2,5G (RSTP).
+                Usługa działa. Sprawdź kabel i port eno1 (`ip -br link show eno1`, `ovs-appctl rstp/show br0`).
+              tags:
+                - tag: component
+                  value: rstp
+        - uuid: f7aadd7d41684b65a7de8bf6d474265d
+          name: 'RSTP: rola enp1s0.100'
+          key: 'cluster.metric[rstp.backup_role]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: rstp
+        - uuid: 70822081f82c4f0eba09b176ab969673
+          name: 'RSTP: stan enp1s0.100'
+          key: 'cluster.metric[rstp.backup_state]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: rstp
+        - uuid: 914f71e970d344dca03315947b286248
+          name: 'RSTP: port korzenia'
+          key: 'cluster.metric[rstp.root_port]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: rstp
+        - uuid: 0cdf27d4f8f24cc2b12378ba7e34133f
+          name: 'STONITH: zdarzenia w historii ogradzania'
+          key: 'cluster.metric[stonith.events]'
+          delay: 30s
+          tags:
+            - tag: component
+              value: stonith
+        - uuid: 0d21240279c54173a3b87cfea7d9a244
+          name: 'STONITH: ostatnie zdarzenie'
+          key: 'cluster.metric[stonith.last]'
+          delay: 30s
+          value_type: TEXT
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 60m
+          tags:
+            - tag: component
+              value: stonith
+        - uuid: 9a7b52428c0341a88a652acc2c34f4da
+          name: 'Zbieracz: znacznik czasu migawki'
+          key: 'cluster.metric[ts]'
+          delay: 30s
+          units: unixtime
+          tags:
+            - tag: component
+              value: collector
+          triggers:
+            - uuid: ec6bb38376a348fdb24d92157b3fb645
+              expression: 'fuzzytime(/STONITH cluster node/cluster.metric[ts],90)=0'
+              name: '{HOST.NAME}: zbieracz stanu klastra nie aktualizuje danych'
+              priority: WARNING
+              description: |
+                Migawka /run/cluster-state/metrics jest starsza niż 90 s — dane klastra z tego węzła są nieaktualne.
+                `systemctl status cluster-state`, `journalctl -u cluster-state -n 20`; restart: `systemctl restart
+                cluster-state`.
+              tags:
+                - tag: component
+                  value: collector
+        - uuid: c15b00ccde9441e5a0ad54083eac16e0
+          name: 'System: wersja jądra'
+          key: 'vfs.file.contents[/proc/sys/kernel/osrelease]'
+          delay: 1h
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: system
+        - uuid: 0b30ebdc4c1e4009a99962e5c3088154
+          name: 'DRBD: wersja modułu'
+          key: 'vfs.file.regexp[/proc/drbd,"^version: ([^ ]+)",,,,\1]'
+          delay: 1h
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: system
+      macros:
+        - macro: '{$CLUSTER.NODES}'
+          value: '2'
+        - macro: '{$COROSYNC.LINKS}'
+          value: '2'
+        - macro: '{$PINGD.FULL}'
+          value: '2000'
+      valuemaps:
+        - uuid: cefc54b174114422886939113ccaa0b7
+          name: 'Lab: działa'
+          mappings:
+            - value: '1'
+              newvalue: Działa
+            - value: '0'
+              newvalue: 'NIE DZIAŁA'
+        - uuid: 5bb001fc5d54420886ac47cdf15e3126
+          name: 'Lab: konserwacja'
+          mappings:
+            - value: '0'
+              newvalue: Nie
+            - value: '1'
+              newvalue: KONSERWACJA
+        - uuid: 4adf44e702a249bdb0d5aeccbd4b89a8
+          name: 'Lab: kworum'
+          mappings:
+            - value: '1'
+              newvalue: Jest
+            - value: '0'
+              newvalue: BRAK
+        - uuid: ecd42b87a2aa43e7925854b845d2a0a8
+          name: 'Lab: montowanie'
+          mappings:
+            - value: '0'
+              newvalue: Nie
+            - value: '1'
+              newvalue: Zamontowany
+        - uuid: b694c6b9a50d426bbf87b5ab15114a34
+          name: 'Lab: ping'
+          mappings:
+            - value: '0'
+              newvalue: 'BRAK ODPOWIEDZI'
+            - value: '1'
+              newvalue: Odpowiada
+        - uuid: 5a3a9f57c4c54d8392f4cf32faa41ed3
+          name: 'Lab: połączenie'
+          mappings:
+            - value: '1'
+              newvalue: Połączone
+            - value: '0'
+              newvalue: ZERWANE
+        - uuid: 63d456ba75f94aab91b6d8d0a78ba37a
+          name: 'Lab: replikacja'
+          mappings:
+            - value: '1'
+              newvalue: Spójna
+            - value: '0'
+              newvalue: NIESPÓJNA
+        - uuid: 44308a9b2cea4148b15ed60cb8c35ca2
+          name: 'Lab: uplink'
+          mappings:
+            - value: '0'
+              newvalue: 'Własny (eno1)'
+            - value: '1'
+              newvalue: 'PRZEZ SĄSIADA'
+        - uuid: 90e348ee42784eb49f8e85854f167e3a
+          name: 'Lab: węzeł'
+          mappings:
+            - value: '0'
+              newvalue: BRAK
+            - value: '1'
+              newvalue: node1
+            - value: '2'
+              newvalue: node2
+            - value: '3'
+              newvalue: 'OBA — rozbieżność'
+        - uuid: 8a9ba17707c84e519aabc0318194421b
+          name: 'Lab: włączony'
+          mappings:
+            - value: '1'
+              newvalue: Włączony
+            - value: '0'
+              newvalue: WYŁĄCZONY
+        - uuid: 72b2d4c6197d442fa6a7b498610435f1
+          name: 'Lab: zapora'
+          mappings:
+            - value: '0'
+              newvalue: WYŁĄCZONA
+            - value: '1'
+              newvalue: Wczytana
+        - uuid: a02a7b0488ca4a27bbbd05750cbe3554
+          name: 'Lab: z dwóch'
+          mappings:
+            - value: '0'
+              newvalue: '0 z 2'
+            - value: '1'
+              newvalue: '1 z 2'
+            - value: '2'
+              newvalue: '2 z 2'
+  triggers:
+    - uuid: d183f79210b34e6fae1f079e94b3a11b
+      expression: 'last(/STONITH cluster node/cluster.metric[stonith.events])>min(/STONITH cluster node/cluster.metric[stonith.events],10m) and length(last(/STONITH cluster node/cluster.metric[stonith.last]))>0'
+      name: 'STONITH: ogrodzono węzeł (historia na {HOST.NAME})'
+      opdata: '{ITEM.LASTVALUE2}'
+      priority: HIGH
+      description: |
+        Klaster wyłączył węzeł przez ESP32 (opis w danych operacyjnych). Ustal przyczynę: `cluster/timeline.sh`
+        na ocalałym węźle dla okna zdarzenia, `stonith_admin --history '*' --verbose`. Włącz ogrodzony węzeł (panel
+        `on`), sprawdź resynchronizację DRBD i `pcs status`.
+      tags:
+        - tag: component
+          value: stonith
+    - uuid: 0b884165ccfe43649d70b7a5ad20ad6d
+      expression: 'last(/STONITH cluster node/cluster.metric[pcmk.stonith_started])<last(/STONITH cluster node/cluster.metric[pcmk.stonith_total]) and last(/STONITH cluster node/cluster.metric[pcmk.nodes_online])={$CLUSTER.NODES}'
+      name: '{HOST.NAME}: nie wszystkie zasoby ogradzające działają'
+      priority: HIGH
+      description: |
+        Oba węzły są online, ale któryś zasób fence_nodeN jest zatrzymany — tego węzła nie da się teraz
+        ogrodzić, więc przy jego awarii usługa się nie przeniesie. `pcs status` (sekcja stonith), przyczyna
+        w `pcs status --full`; zwykle urządzenie ESP32 nie odpowiada na monitor. Po naprawie zasób
+        startuje sam po 2 min (`failure-timeout`); od razu: `pcs resource cleanup fence_nodeN`.
+      tags:
+        - tag: component
+          value: stonith
+    - uuid: 35c5d3c22c44433b92ef0848e7b00e47
+      expression: 'last(/STONITH cluster node/cluster.metric[pcmk.unmanaged])>0 and last(/STONITH cluster node/cluster.metric[pcmk.maintenance])=0'
+      name: '{HOST.NAME}: zasoby niezarządzane poza trybem konserwacji'
+      priority: WARNING
+      description: |
+        Zasób ma `is-managed=false` (np. po `pcs resource unmanage`) — Pacemaker go nie przeniesie przy
+        awarii. Po pracach: `pcs resource manage <zasób>`.
+      tags:
+        - tag: component
+          value: pacemaker
+    - uuid: 5de5e0e1084c4fd7a7a654935dcfd803
+      expression: 'last(/STONITH cluster node/cluster.metric[pcmk.blocked])>0 or last(/STONITH cluster node/cluster.metric[pcmk.failed_resources])>0'
+      name: '{HOST.NAME}: zasoby zablokowane lub w stanie awarii'
+      priority: HIGH
+      description: |
+        Pacemaker oznaczył zasób jako zablokowany (np. nieudany stop bez możliwości ogrodzenia) albo
+        w awarii — sam go nie naprawi. `pcs status --full`, przyczyna w `journalctl -u pacemaker`; po
+        usunięciu przyczyny `pcs resource cleanup <zasób>`. Nie restartuj klastra na ślepo — przy
+        zablokowanym stopie zasób może nadal działać.
+      tags:
+        - tag: component
+          value: pacemaker

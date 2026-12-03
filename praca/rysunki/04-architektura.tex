@@ -1,0 +1,33 @@
+\begin{tikzpicture}
+  \draw[cLan, line width=3pt, line cap=round] (-7.35,2.5) -- (7.35,2.5);
+  \node[opis, text=cLan, anchor=south] at (0,2.58) {sieć LAN \texttt{192.168.0.0/24}};
+  \node[urz, minimum width=3.3cm] (r) at (-5.7,4.4)
+    {\textbf{Router ER605}\\brama, DNS, NAT\\\texttt{192.168.0.1}};
+  \node[urz, minimum width=3.3cm] (s) at (-1.9,4.4)
+    {\textbf{Przełącznik S1}\\Cisco Catalyst 1000\\\texttt{192.168.0.3}};
+  \node[urz, minimum width=3.3cm] (q) at (1.9,4.4)
+    {\textbf{QDevice}\\Raspberry Pi, \texttt{qnetd}\\\texttt{192.168.0.12}};
+  \node[urz, minimum width=3.3cm, fill=cBg] (z) at (5.7,4.4)
+    {\textbf{Monitoring}\\Zabbix (VM na stacji)\\\texttt{192.168.0.30}};
+  \foreach \n in {r,s,q,z} {\draw[kLan] (\n.south) -- (\n.south |- 0,2.5);}
+  \node[wezel, minimum width=3.5cm, minimum height=2.3cm] (n1) at (-5.4,0)
+    {\textbf{node1}\\Dell OptiPlex 990\\\texttt{192.168.0.10}\\[2pt]
+     {\scriptsize Pacemaker, Corosync, DRBD}};
+  \node[wezel, minimum width=3.5cm, minimum height=2.3cm] (n2) at (5.4,0)
+    {\textbf{node2}\\Dell OptiPlex 9010\\\texttt{192.168.0.11}\\[2pt]
+     {\scriptsize Pacemaker, Corosync, DRBD}};
+  \node[ston, minimum width=3.6cm, minimum height=2.3cm] (e) at (0,0)
+    {\textbf{Urządzenie STONITH}\\ESP32\\\texttt{192.168.0.20}\\[2pt]
+     {\scriptsize API HTTP, 2 przekaźniki}};
+  \foreach \n in {n1,n2,e} {\draw[kLan] (\n.north) -- (\n.north |- 0,2.5);}
+  \node[opis, text=cDirect, anchor=south west] at ([xshift=1mm]n2.north west)
+    {VIP \texttt{192.168.0.50}\\(na węźle aktywnym)};
+  \draw[kRelay] (e.west) -- node[opis, above=2pt, text=cRelay] {\textbf{K1}} (n1.east);
+  \draw[kRelay] (e.east) -- node[opis, above=2pt, text=cRelay] {\textbf{K2}} (n2.west);
+  \node[opis, text=cRelay, below=1pt] at ($(e.west)!0.5!(n1.east)$) {przycisk\\zasilania};
+  \node[opis, text=cRelay, below=1pt] at ($(e.east)!0.5!(n2.west)$) {przycisk\\zasilania};
+  \draw[kDirect] (n1.south) -- ++(0,-0.8) -| (n2.south);
+  \node[opis, text=cDirect, anchor=north] at (0,-2.05)
+    {przewód bezpośredni 2,5\,GbE, \texttt{10.10.10.0/30}: replikacja DRBD,
+     łącze~1 Corosync, VLAN~100 (zapasowy \emph{uplink})};
+\end{tikzpicture}

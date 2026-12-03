@@ -1,0 +1,47 @@
+.status-tile {
+	box-sizing: border-box;
+	height: 100%;
+	padding: 6px 8px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	align-items: center;
+	text-align: center;
+	overflow: hidden;
+	border-radius: 2px;
+}
+
+.status-tile-title {
+	font-weight: bold;
+	letter-spacing: .02em;
+	opacity: .95;
+	max-width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.status-tile-value {
+	font-weight: bold;
+	line-height: 1.05;
+	white-space: nowrap;
+}
+
+.status-tile-units {
+	font-size: .55em;
+	font-weight: normal;
+	opacity: .9;
+}
+
+.status-tile-subtitle {
+	min-height: 1em;
+	opacity: .85;
+	max-width: 100%;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.status-tile.is-stale {
+	background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, .12) 0 8px, transparent 8px 16px);
+}

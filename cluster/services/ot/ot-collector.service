@@ -1,0 +1,26 @@
+# Kolektor historiana usługi OT (/etc/systemd/system/ot-collector.service, oba węzły).
+# Uruchamia go Pacemaker (zasób ot_collector) po Mosquitto i PostgreSQL na tym samym węźle;
+# unit nie ma [Install]. Parametry eksperymentów (QoS, sesja, partia): /etc/default/ot-collector.
+[Unit]
+Description=Kolektor historiana OT: MQTT -> PostgreSQL (zasób klastra ot_collector)
+After=network-online.target
+RequiresMountsFor=/mnt/drbd
+
+[Service]
+# gotowość = subskrypcja potwierdzona przez broker (READY=1 z kolektora); Pacemaker uruchamia
+# VIP dopiero po starcie tego zasobu, więc urządzenia nie dotrą do brokera przed kolektorem.
+# Limit krótszy niż „op start timeout=30s” zasobu ot_collector: najpierw zgłasza go systemd.
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=25
+User=historian
+Group=historian
+EnvironmentFile=-/etc/default/ot-collector
+ExecStart=/usr/bin/python3 /usr/local/bin/ot-collector
+Restart=no
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

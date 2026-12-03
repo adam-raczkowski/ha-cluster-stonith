@@ -1,0 +1,13 @@
+--- a/drbd/crm-fence-peer.sh
++++ b/drbd/crm-fence-peer.sh
+@@ -560,6 +560,10 @@
+ 		ha=\"dead\")	ha_dead=true ;;
+ 		esac
+ 	done
++	# lab patch: Pacemaker >= 2.1.7 zapisuje in_ccm/crmd jako znacznik czasu
++	# (0 = poza klastrem) zamiast true/false i online/offline.
++	[[ $in_ccm =~ ^[0-9]+$ ]] && { (( in_ccm > 0 )) && in_ccm=true || in_ccm=false; }
++	[[ $crmd =~ ^[0-9]+$ ]] && { (( crmd > 0 )) && crmd=online || crmd=offline; }
+ 
+ 	# if it is not enabled, no point in waiting for it.
+ 	if ! $stonith_enabled ; then

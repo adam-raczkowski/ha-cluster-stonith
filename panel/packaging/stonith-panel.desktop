@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=STONITH Panel
+Name[pl]=Panel STONITH
+GenericName=Cluster Power and Fencing Panel
+GenericName[pl]=Panel zasilania i klastra
+Comment=Node power control through the ESP32 STONITH device, Pacemaker and DRBD cluster status
+Comment[pl]=Zasilanie węzłów przez urządzenie STONITH (ESP32), stan i sterowanie klastrem Pacemaker/DRBD
+Exec=stonith-panel
+Icon=stonith-panel
+Terminal=false
+Categories=Qt;System;Monitor;
+Keywords=stonith;fence;fencing;pacemaker;corosync;drbd;cluster;esp32;power;
+Keywords[pl]=stonith;klaster;zasilanie;ogradzanie;pacemaker;corosync;drbd;esp32;
+StartupNotify=true
+StartupWMClass=stonith-panel

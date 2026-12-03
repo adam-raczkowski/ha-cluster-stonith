@@ -1,0 +1,17 @@
+Qdevice information
+-------------------
+Model:			Net
+Node ID:		2
+Configured node list:
+    0	Node ID = 1
+    1	Node ID = 2
+Membership node list:	1, 2
+
+Qdevice-net information
+----------------------
+Cluster name:		hacluster_cluster
+QNetd host:		192.168.0.12:5403
+Algorithm:		Fifty-Fifty split
+Tie-breaker:		Node with lowest node ID
+State:			Connected
+Heuristics result:	Pass

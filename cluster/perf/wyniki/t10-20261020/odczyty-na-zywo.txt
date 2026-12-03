@@ -1,0 +1,97 @@
+# T10, 20.10.2026 — odczyty stanu klastra w trakcie testu
+# Dosłowne odpisy wyjść poleceń uruchamianych z node2 (ocalały) przez panel tmux w sesji
+# prowadzenia testu, a nie surowe dzienniki z węzłów. Godziny podane
+# tylko tam, gdzie je zapisano; pozostałe odczyty są w kolejności wykonania.
+# Polecenia: pcs status | grep …; cat /proc/drbd; corosync-quorumtool -s | grep …;
+# curl GET /status ESP32 (token przekazany nagłówkiem, w wyjściu go nie ma).
+
+## T10a-1: zaraz po ogrodzeniu node1 (ok. 21:58:20; ostatni wpis agenta 21:58:19,26)
+  * Online: [ node2 ]
+  * OFFLINE: [ node1 ]
+    * Promoted: [ node2 ]
+  * DRBD_FS	(ocf:heartbeat:Filesystem):	 Started node2
+  * ClusterVIP	(ocf:heartbeat:IPaddr2): Stopped
+  * fence_node1	(stonith:fence_esp32):	 Started node2
+  * fence_node2	(stonith:fence_esp32):	 Stopped
+
+## T10a-2: kilkadziesiąt sekund później (dziennik symulatora w tej chwili: 21:59:01–21:59:11)
+  * ClusterVIP	(ocf:heartbeat:IPaddr2): Started node2
+  * Resource Group: g_ot:
+    * ot_pgsql	(systemd:postgresql@18-main):	 Started node2
+    * ot_mosquitto	(systemd:mosquitto):	 Started node2
+    * ot_collector	(systemd:ot-collector):	 Started node2
+ 0: cs:WFConnection ro:Primary/Unknown ds:UpToDate/Outdated C r-----
+
+## T10a-3: po wpięciu przewodu, node1 wystartował sam i dołączył (przebieg C1 zakończony 22:01:05)
+  * Online: [ node1 node2 ]
+    * Promoted: [ node2 ]
+    * Unpromoted: [ node1 ]
+  * DRBD_FS	(ocf:heartbeat:Filesystem):	 Started node2
+  * ClusterVIP	(ocf:heartbeat:IPaddr2): Started node2
+  * fence_node1	(stonith:fence_esp32):	 Started node2
+  * fence_node2	(stonith:fence_esp32):	 Started node1
+  * Resource Group: g_ot:
+    * ot_pgsql	(systemd:postgresql@18-main):	 Started node2
+    * ot_mosquitto	(systemd:mosquitto):	 Started node2
+    * ot_collector	(systemd:ot-collector):	 Started node2
+ 0: cs:SyncSource ro:Primary/Secondary ds:UpToDate/Inconsistent C r-----
+	[>....................] sync'ed:  2.8% (1158600/1186824)K
+
+## T10a-4: pętla czekająca na UpToDate/UpToDate (sprawdzenie co 5 s), uruchomiona po odczycie T10a-3
+resync ~70s
+ 0: cs:Connected ro:Primary/Secondary ds:UpToDate/UpToDate C r-----
+## Failed? ##
+brak Failed
+
+## T10b-1: node1 przed zatrzymaniem klastra (odczyt na node1)
+node1
+ 0: cs:Connected ro:Secondary/Primary ds:UpToDate/UpToDate C r-----
+
+## T10b-2: node2 po `pcs cluster stop` na node1
+  * Online: [ node2 ]
+  * OFFLINE: [ node1 ]
+Quorate:          Yes
+Total votes:      2
+Flags:            Quorate Qdevice
+    Nodeid      Votes    Qdevice Name
+         0          1            Qdevice
+    * Promoted: [ node2 ]
+  * ClusterVIP	(ocf:heartbeat:IPaddr2): Started node2
+  * Resource Group: g_ot:
+ 0: cs:WFConnection ro:Primary/Unknown ds:UpToDate/Outdated C r-----
+
+## T10b-3: node2 po `systemctl poweroff` na node1, przed impulsem off
+## ping obu adresów node1 ##
+LAN brak
+kabel brak
+## ESP32 /status (nie busy) ##
+{"firmware":"1.0.0","uptime_ms":1410214924,"link":"up","nodes":[{"node":1,"relay":false,"busy":false,"action":"none","phase":"idle","seq":15,"last_action":"off","last_action_ms":1409560993},{"node":2,"relay":false,"busy":false,"action":"none","phase":"idle","seq":14,"last_action":"on","last_action_ms":1328598073}]}
+## pcs: node1 offline, usługa na node2 ##
+  * Online: [ node2 ]
+  * OFFLINE: [ node1 ]
+    * Promoted: [ node2 ]
+  * ClusterVIP	(ocf:heartbeat:IPaddr2): Started node2
+  * Resource Group: g_ot:
+
+## T10b-4: obserwacja pingiem ze stacji po impulsie off (co 15 s)
+start watch 22:13:46
+22:16:40 node1 LAN ODPOWIADA (wrócił!)
+# node1 odpowiedział dopiero po ręcznym impulsie on (START 22:15:52, ping 22:16:38 w dzienniku agenta)
+
+## T10b-5: po impulsie on — node1 dołączył sam przy starcie
+  * Online: [ node1 node2 ]
+resync ~0s
+ 0: cs:Connected ro:Primary/Secondary ds:UpToDate/UpToDate C r-----
+  * Online: [ node1 node2 ]
+    * Promoted: [ node2 ]
+    * Unpromoted: [ node1 ]
+  * DRBD_FS	(ocf:heartbeat:Filesystem):	 Started node2
+  * ClusterVIP	(ocf:heartbeat:IPaddr2): Started node2
+  * fence_node1	(stonith:fence_esp32):	 Started node2
+  * fence_node2	(stonith:fence_esp32):	 Started node1
+  * Resource Group: g_ot:
+    * ot_pgsql	(systemd:postgresql@18-main):	 Started node2
+    * ot_mosquitto	(systemd:mosquitto):	 Started node2
+    * ot_collector	(systemd:ot-collector):	 Started node2
+## Failed? ##
+brak Failed

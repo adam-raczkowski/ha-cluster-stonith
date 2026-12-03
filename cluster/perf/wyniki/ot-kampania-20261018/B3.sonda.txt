@@ -1,0 +1,6 @@
+seria 20261019-222824: urzadzen 100, interwal 1.0, qos 0, bufor 600, broker 192.168.0.50:1883, temat zaklad
+wygenerowane pomiary: 20968, potwierdzone: 20968, odrzucone przez urządzenia: 0
+w bazie: 20078, utracone potwierdzone (RPO): 890 — np. ['plc0001:132', 'plc0001:133', 'plc0001:134', 'plc0001:135', 'plc0001:136', 'plc0001:137', 'plc0001:138', 'plc0001:139', 'plc0001:140', 'plc0001:141'], dostarczone bez potwierdzenia: 0
+powtórzenia: 0 (pomiarów z powtórzeniami: 0)
+najdłuższa przerwa potwierdzeń: 14.039 s, zapisu w bazie (RTO): 27.994 s
+największe opóźnienie zapisu: 22.553 s, opróżnianie zaległości po przerwie: 0.868 s

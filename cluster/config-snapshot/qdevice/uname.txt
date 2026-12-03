@@ -1,0 +1,1 @@
+Linux qdevice 7.0.0-1016-raspi #16-Ubuntu SMP PREEMPT_DYNAMIC Thu Jul 23 22:56:44 UTC 2026 aarch64 GNU/Linux

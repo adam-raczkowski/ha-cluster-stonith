@@ -1,0 +1,25 @@
+\begin{tikzpicture}[x=0.88cm, y=1cm]
+  \draw[->] (0,-0.5) -- (14.5,-0.5);
+  \node[opis, anchor=west] at (14.55,-0.5) {s};
+  \foreach \t in {0,1,...,14} {\draw (\t,-0.5) -- (\t,-0.6) node[opis, below] {\t};}
+  \draw[densely dashed, cGray] (4,-0.5) -- (4,5.25);
+  \node[opis, anchor=south, text=cGray] at (4,5.25) {ok.~4\,s: płyta główna\\wymusza wyłączenie};
+  \draw[densely dashed, cAlarm] (10,-0.5) -- (10,5.25);
+  \node[opis, anchor=south, text=cAlarm] at (10,5.25) {10\,s: bezpiecznik\\wymusza stan niski};
+  \node[opis, anchor=east] at (-0.2,4.3) {\texttt{off}};
+  \fill[cRelay!20] (0,4.0) rectangle (8,4.6);
+  \draw[thick, cRelay] (0,4.0) -- (0,4.6) -- (8,4.6) -- (8,4.0) -- (14,4.0);
+  \node[opis] at (2,4.3) {8000\,ms};
+  \node[opis, anchor=east] at (-0.2,2.5) {\texttt{on}};
+  \fill[cRelay!20] (0,2.2) rectangle (0.4,2.8);
+  \draw[thick, cRelay] (0,2.2) -- (0,2.8) -- (0.4,2.8) -- (0.4,2.2) -- (14,2.2);
+  \node[opis, anchor=west] at (0.5,2.6) {400\,ms};
+  \node[opis, anchor=east] at (-0.2,0.7) {\texttt{reboot}};
+  \fill[cRelay!20] (0,0.4) rectangle (8,1.0);
+  \fill[cRelay!20] (13,0.4) rectangle (13.4,1.0);
+  \draw[thick, cRelay] (0,0.4) -- (0,1.0) -- (8,1.0) -- (8,0.4) -- (13,0.4) -- (13,1.0)
+    -- (13.4,1.0) -- (13.4,0.4) -- (14,0.4);
+  \node[opis] at (2,0.7) {8000\,ms};
+  \node[opis] at (11.5,0.7) {przerwa 5000\,ms};
+  \node[opis, anchor=south] at (13.2,1.0) {400\,ms};
+\end{tikzpicture}

@@ -1,0 +1,206 @@
+\chapter{Wstęp}
+\label{chap:wstep}
+
+Przedmiotem pracy jest dwuwęzłowy klaster wysokiej dostępności zbudowany z~komputerów
+biurkowych bez kontrolera zarządzającego, w~którym węzły ogradza własne urządzenie na
+mikrokontrolerze ESP32.
+
+\section{Kontekst i~motywacja}
+\label{sec:01-kontekst}
+
+Komputer, który zbiera pomiary ze sterowników programowalnych (\acs{plc}) i~zapisuje je
+w~historianie procesowym (ang.~\emph{process historian}), czyli w~bazie danych przebiegów
+procesu, pracuje bez przerwy. Jego awaria zostawia w~archiwum lukę, której nie da się
+uzupełnić, ponieważ pomiaru z~minionej chwili nie można powtórzyć. Systemy technologii operacyjnej
+(\acs{ot}, ang.~\emph{operational technology}) ocenia się dostępnością, czyli
+prawdopodobieństwem, że system w~dowolnej chwili działa poprawnie~\cite{tanenbaum2006}.
+Dostępność 99,9\,\%, przyjęta w~pracy jako cel umowy o~poziomie usług (\acs{sla},
+ang.~\emph{service level agreement}), dopuszcza 8,76\,h niedostępności w~roku albo 86,4\,s
+w~rozliczeniu dobowym. Pojedynczy serwer przekroczy limit dobowy przy pierwszej awarii, która
+wymaga wymiany podzespołu. Stąd klaster wysokiej dostępności (\acs{ha}, ang.~\emph{high
+availability}) z~co najmniej dwoma węzłami, z~których jeden świadczy usługę, a~drugi przejmuje ją
+automatycznie po awarii pierwszego~\cite{vanvugt2014}.
+
+Klaster \acs{ha} w~centrum danych opiera się zwykle na serwerach z~kontrolerem zarządzającym
+(\acs{bmc}, ang.~\emph{baseboard management controller}), który wyłącza węzeł niezależnie od
+stanu jego systemu operacyjnego, na co najmniej trzech węzłach rozstrzygających o~kworum
+większością głosów i~często na współdzielonej macierzy dyskowej~\cite{vanvugt2014}.
+W~małej instalacji przemysłowej bywają dostępne jedynie dwa
+komputery biurkowe bez \acs{bmc}, każdy z~własnym dyskiem. Po~utracie łączności żaden z~dwóch
+węzłów nie odróżni awarii partnera od awarii łącza: w~obu przypadkach obserwuje brak
+odpowiedzi~\cite{tanenbaum2006}.
+
+Jeżeli oba węzły uznają partnera za niedziałającego i~przejmą usługę
+(rysunek~\ref{fig:01-ogradzanie}a), wirtualny adres usługi (\acs{vip}, ang.~\emph{virtual IP})
+pojawia się w~sieci dwukrotnie, a~każdy węzeł zapisuje dane na własną kopię. Powstaje
+rozdzielenie klastra (ang.~\emph{split-brain}), po którym rozbieżnych kopii danych nie da się
+automatycznie scalić. Zapobiegają temu dwa mechanizmy
+(rysunek~\ref{fig:01-ogradzanie}b). Zewnętrzny arbiter kworum, w~stosie Corosync usługa
+QDevice~\cite{corosync-qdevice}, daje klastrowi trzeci głos bez trzeciego pełnego węzła.
+Ogradzanie (ang.~\emph{fencing}), w~terminologii Pacemakera \acs{stonith} (ang.~\emph{Shoot The
+Other Node In The Head}), odcina drugi węzeł od~zasobów, najczęściej przez wyłączenie
+zasilania, zanim węzeł z~kworum je przejmie. Dopóki skutek ogradzania nie zostanie
+potwierdzony, Pacemaker nie uruchamia zasobów utraconego węzła~\cite{pacemaker-fencing}.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/01-ogradzanie}
+\caption[Arbiter kworum i~ogradzanie w~klastrze dwuwęzłowym]{Arbiter kworum i~ogradzanie
+w~klastrze dwuwęzłowym po utracie łączności między węzłami: (a)~bez arbitra i~ogradzania oba
+węzły przejmują usługę i~dane się rozchodzą; (b)~węzeł z~kworum najpierw wyłącza drugi węzeł
+przez urządzenie \acs{stonith}, potem przejmuje adres usługi i~wolumin replikowany
+(opracowanie własne)}
+\label{fig:01-ogradzanie}
+\end{figure}
+
+Arbiter nie zastępuje ogradzania. Zawieszony węzeł bez kworum może wznowić zapis w~dowolnej
+chwili, więc trzeba go wyłączyć urządzeniem niezależnym od stanu jego oprogramowania. W~serwerach
+jest nim \acs{bmc} obsługiwany przez interfejs \acs{ipmi} (ang. ~\emph{Intelligent Platform
+Management Interface}), a~rozwiązania zastępcze wymagają dodatkowego sprzętu lub
+współdzielonego dysku. W~pracy zamiast tego zbudowano własne urządzenie \acs{stonith} na
+mikrokontrolerze ESP32, które zwiera styki przycisku zasilania na płycie głównej węzła.
+Przytrzymanie przycisku dłużej niż ok.~4\,s wymusza wyłączenie komputera bez udziału systemu
+operacyjnego, więc od węzła wymagane jest tylko złącze przycisku zasilania.
+
+Klaster chroni symulowaną instalację przemysłową ze scenariusza znanego autorowi z~praktyki
+zawodowej. Programowe odpowiedniki sterowników wysyłają pomiary do brokera protokołu
+\acs{mqtt} (ang.~\emph{Message Queuing Telemetry Transport}), a~kolektor zapisuje je
+w~historianie, którym jest baza PostgreSQL. Numery kolejnych pomiarów pozwalają po~awarii
+policzyć utracone pomiary i~zmierzyć przerwę w~zapisie, a~wyniki porównać z~celem
+punktu odtworzenia (\acs{rpo}, ang.~\emph{recovery point objective}) i~celem czasu odtworzenia
+(\acs{rto}, ang.~\emph{recovery time objective}).
+\newpage
+\section{Cel i~zakres pracy}
+\label{sec:01-cel-zakres}
+
+Celem pracy jest projekt, budowa i~przeprowadzenie testów poprawności
+klastra \acs{ha} z~autorskim, sprzętowym mechanizmem \acs{stonith}, który odizolowuje
+niesprawny lub niedostępny węzeł od zasobów współdzielonych. Efektem ma być wysoko niezawodne
+środowisko do~obliczeń lub przechowywania danych. W~przyjętej architekturze bez współdzielonych
+dysków (ang.~\emph{shared-nothing}) każdy węzeł ma własny dysk, a~zasobami współdzielonymi
+w~sensie logicznym są adres \acs{vip}, wolumin replikowany przez \acs{drbd}
+(ang.~\emph{Distributed Replicated Block Device}) wraz z~systemem plików i~uruchomione na nim
+usługi. Odebranie węzłowi tych zasobów, zanim przejmie je drugi węzeł, zapewniają urządzenie
+\acs{stonith} i~ogradzanie na~poziomie replikacji (ustawienie
+\textit{fencing}~\textit{resource-and-stonith} w~konfiguracji \acs{drbd}).
+
+Cel uszczegóławiają cztery założenia zestawione w~tabeli~\ref{tab:01-zalozenia}. Sposób
+realizacji założenia trzeciego, dotyczącego powiadomień, zmieniono w~wyniku analizy wymagań
+(punkt~\ref{sec:02-eksploatacja}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Założenia pracy]{Założenia pracy (opracowanie własne)}
+\label{tab:01-zalozenia}
+\begin{tabularx}{\textwidth}{@{}c L@{}}
+\toprule
+\textbf{Nr} & \textbf{Założenie}\\
+\midrule
+1 & Klaster \acs{ha} na dwóch węzłach fizycznych z~replikacją pamięci masowej
+    i~zewnętrznym arbitrem\\
+\liniaWiersza
+2 & Moduł na ESP32 realizujący \acs{stonith}\\
+\liniaWiersza
+3 & Powiadomienia: integracja mikrokontrolera z~\acs{api} wybranej aplikacji
+    (np. WhatsApp) do zgłaszania awarii\\
+\liniaWiersza
+4 & Symulacja awarii zasilania i~sieci, pomiar czasu niedostępności usług, analiza
+    obciążenia klastra podczas przełączania usług\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Zakres pracy obejmuje pięć zadań: analiza potrzeb użytkowników klastra
+i~opracowanie wymagań, analiza dostępnych rozwiązań sprzętowych i~programowych, projekt
+i~implementacja klastra wraz z~urządzeniem \acs{stonith} i~agentem \textit{fence\_esp32}, testy
+poprawności i~wydajności oraz dokumentacja.
+
+\subsection{Układ pracy}
+\label{sec:01-uklad}
+
+Praca składa się z~ośmiu rozdziałów i~dwóch dodatków.
+\begin{itemize}
+  \item Rozdział~\ref{chap:wymagania} opisuje odbiorcę klastra i~scenariusz użycia,
+        inwentaryzację zasobów i~potrzeby użytkownika. Na ich podstawie formułuje wymagania
+        wobec klastra (\mbox{W1--W20}) i~mechanizmu ogradzania (\mbox{F1--F7}) oraz założenia projektowe.
+  \item Rozdział~\ref{chap:przeglad} omawia dostępność, kworum, ogradzanie i~replikację danych.
+        Porównuje modele klastrów, systemy operacyjne, pamięć masową i~klasy mechanizmów
+        ogradzania, a~na końcu uzasadnia wybór stosu.
+  \item Rozdział~\ref{chap:projekt} przedstawia projekt klastra: architekturę, dobór sprzętu,
+        sieć z~mostem Open vSwitch, stos Pacemaker, Corosync i~\acs{drbd}, usługę \acs{ot}
+        oraz monitoring.
+  \item Rozdział~\ref{chap:stonith} opisuje urządzenie \acs{stonith}: sprzęt, oprogramowanie
+        układowe ESP32, mechanizmy bezpieczeństwa i~interfejs HTTP, a~także agenta
+        \textit{fence\_esp32}, za pomocą którego Pacemaker steruje urządzeniem.
+  \item Rozdział~\ref{chap:implementacja} opisuje wdrożenie klastra i~usługi \acs{ot}, poprawki
+        oprogramowania wprowadzone podczas wdrożenia, monitoring i~eksploatację.
+  \item Rozdział~\ref{chap:testy-awarii} zawiera metodykę i~wyniki testów odporności na awarie
+        (scenariusze \mbox{T1--T10}) oraz testów wydajnościowych, w~tym obciążenia węzłów przy
+        przejęciu usługi, i~zestawia wyniki z~wymaganiami.
+  \item Rozdział~\ref{chap:podsumowanie} ocenia realizację celu, opisuje ograniczenia
+        rozwiązania i~kierunki dalszych prac.
+\end{itemize}
+Dodatek~\ref{app:schematy} zawiera schematy urządzenia \acs{stonith}, a~dodatek~\ref{app:repozytorium}
+opis zawartości repozytorium projektu.
+
+\section{Wykorzystanie narzędzi sztucznej inteligencji}
+\label{sec:01-ai}
+
+Wytyczne Wydziału Informatyki i~Telekomunikacji wymagają ujawnienia narzędzi generatywnej
+sztucznej inteligencji wykorzystanych w~pracy, celu ich użycia i~części pracy, których
+dotyczą~\cite{WITWytyczneSI}. W~pracy korzystano z~dwóch narzędzi firmy Anthropic opartych na
+modelach językowych z~rodziny Claude. Claude Code~\cite{claude-code-docs} to agent
+programistyczny, który czyta i~edytuje pliki repozytorium projektu i~wykonuje polecenia
+w~terminalu. Claude Desktop to~aplikacja do rozmowy
+z~modelem, używana do prac koncepcyjnych.
+Zakres ich udziału i~rolę autora w~poszczególnych obszarach pracy podano
+w~tabeli~\ref{tab:01-ai}.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Wykorzystanie narzędzi AI w~pracy]{Wykorzystanie narzędzi sztucznej
+inteligencji w~poszczególnych obszarach pracy (opracowanie własne)}
+\label{tab:01-ai}
+\begin{tabularx}{\textwidth}{@{}P{3.3cm} L P{4.4cm}@{}}
+\toprule
+\textbf{Obszar} & \textbf{Narzędzie i~zakres udziału AI} & \textbf{Rola autora}\\
+\midrule
+Koncepcja pracy, plan rozdziałów, przegląd literatury i~rozwiązań
+  & Claude Desktop: propozycje układu, dyskusja wariantów, wskazywanie źródeł
+  & wybór koncepcji, weryfikacja źródeł\\
+\liniaWiersza
+Projekt urządzenia \acs{stonith}
+  & rozmowy z~modelem Claude: dobór elementów, skrypty rysujące schematy
+  & koncepcja, zakup, montaż i~lutowanie, podłączenie do płyt głównych\\
+\liniaWiersza
+Oprogramowanie (\emph{firmware}, agent, panel, skrypty, narzędzia pomiarowe)
+  & Claude Code: kod, testy automatyczne, poprawki błędów
+  & wymagania, decyzje projektowe, przegląd zmian, uruchomienie na sprzęcie\\
+\liniaWiersza
+Konfiguracja klastra, testy i~pomiary
+  & Claude Code: prowadzenie przebiegów testowych, wstępna analiza dzienników
+  & zgoda na każdą zmianę i~każdy test, czynności fizyczne (przewody, zasilanie,
+    przełącznik), weryfikacja wyników\\
+\liniaWiersza
+Dokumentacja techniczna i~rysunki
+  & Claude Code: opisy w~repozytorium, dokumentacja architektury w~\LaTeX{}, rysunki TikZ
+  & przegląd i~korekta\\
+  & redakcja, poprawki merytoryczne i~językowe\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Kod źródłowy wszystkich składników programowych projektu powstał z~udziałem Claude Code,
+według wymagań i~decyzji autora.
+Poprawność kodu sprawdzano testami automatycznymi (m.in. 26~testów logiki \emph{firmware},
+32~testy agenta \textit{fence\_esp32} i~288~testów panelu administratora) oraz działaniem na
+rzeczywistym sprzęcie. Udział narzędzia odnotowano w~części wpisów historii repozytorium git.
+
+Zmiany konfiguracji klastra i~testy Claude Code wykonywał wyłącznie na wyraźną prośbę autora i~według ustalonych z~nim zasad pracy, m.in. ze sprawdzeniem obu węzłów
+i~urządzenia \acs{stonith} przed każdym impulsem i~z~zakazem ujawniania haseł i~tokenów.
+
+Autor podejmował wszystkie decyzje projektowe, m.in. wybór architektury i~sprzętu, koncepcję
+urządzenia \acs{stonith}, wybór usługi \acs{ot} jako głównego scenariusza testowego
+i~akceptację kompromisów projektowych. Wykonał montaż
+i~okablowanie urządzenia i~laboratorium, weryfikował wyniki pomiarów i~ponosi pełną
+odpowiedzialność za treść pracy, w~tym za fragmenty przygotowane z~udziałem narzędzi AI.

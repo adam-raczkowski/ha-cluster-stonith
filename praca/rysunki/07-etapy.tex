@@ -1,0 +1,55 @@
+\begin{tikzpicture}[x=0.48cm, y=1cm,
+  ram/.style={draw=black!60, line width=0.4pt},
+  et/.style={font=\scriptsize, text=black!85},
+  wiersz/.style={font=\scriptsize, anchor=east},
+  suma/.style={font=\scriptsize\bfseries, anchor=west},
+  ]
+  \node[wiersz] at (-0.3,2.4) {T4 (4.10)};
+  \fill[cLan!30]    (0,2.15)    rectangle (6.4,2.65);
+  \fill[cVlan!30]   (6.4,2.15)  rectangle (8.1,2.65);
+  \fill[cGray!30]   (8.1,2.15)  rectangle (9.4,2.65);
+  \fill[cRelay!45]  (9.4,2.15)  rectangle (23.7,2.65);
+  \fill[cDirect!60] (23.7,2.15) rectangle (24.4,2.65);
+  \draw[ram] (0,2.15) rectangle (24.4,2.65);
+  \node[et] at (3.2,2.4) {6,4};
+  \node[et] at (16.55,2.4) {ogrodzenie 14,3 (dwa pingi po kolei)};
+  \node[suma] at (24.6,2.4) {24,4\,s};
+  \node[wiersz] at (-0.3,1.6) {T8 (4.10)};
+  \fill[cLan!30]    (0,1.35)    rectangle (6.4,1.85);
+  \fill[cVlan!30]   (6.4,1.35)  rectangle (9.2,1.85);
+  \fill[cGray!30]   (9.2,1.35)  rectangle (10.4,1.85);
+  \fill[cRelay!45]  (10.4,1.35) rectangle (21.6,1.85);
+  \fill[cDirect!60] (21.6,1.35) rectangle (22.9,1.85);
+  \draw[ram] (0,1.35) rectangle (22.9,1.85);
+  \node[et] at (3.2,1.6) {6,4};
+  \node[et] at (16.0,1.6) {ogrodzenie 11,2};
+  \node[suma] at (23.1,1.6) {22,9\,s};
+  \node[wiersz] at (-0.3,0.8) {T10a (20.10)};
+  \fill[cLan!30]    (0,0.55)    rectangle (8.5,1.05);
+  \fill[cRelay!45]  (8.5,0.55)  rectangle (19.8,1.05);
+  \fill[cDirect!60] (19.8,0.55) rectangle (25.3,1.05);
+  \draw[ram] (0,0.55) rectangle (25.3,1.05);
+  \node[et] at (4.25,0.8) {do zlecenia ogrodzenia: 8,5};
+  \node[et] at (14.15,0.8) {ogrodzenie 11,25};
+  \node[et] at (22.55,0.8) {start OT 5,5};
+  \node[suma] at (25.5,0.8) {25,3\,s};
+  \node[wiersz] at (-0.3,0.0) {T1 (18.10)};
+  \fill[cDirect!25] (0,-0.25) rectangle (7.2,0.25);
+  \draw[ram] (0,-0.25) rectangle (7.2,0.25);
+  \node[et] at (3.6,0.0) {bez ogradzania};
+  \node[suma] at (7.4,0.0) {7,0--7,2\,s};
+  \draw[->] (0,-0.5) -- (27,-0.5) node[opis, right] {s};
+  \foreach \t in {0,5,10,15,20,25} {\draw (\t,-0.5) -- (\t,-0.6) node[opis, below] {\t};}
+  \fill[cLan!30]    (0,-1.3)  rectangle (0.6,-1.05);
+  \node[et, anchor=west] at (0.7,-1.175) {wykrycie awarii i~nowy skład Corosync};
+  \fill[cVlan!30]   (13,-1.3) rectangle (13.6,-1.05);
+  \node[et, anchor=west] at (13.7,-1.175) {głos QDevice, kworum};
+  \fill[cGray!30]   (0,-1.75) rectangle (0.6,-1.5);
+  \node[et, anchor=west] at (0.7,-1.625) {decyzja i~zlecenie ogrodzenia};
+  \fill[cRelay!45]  (13,-1.75) rectangle (13.6,-1.5);
+  \node[et, anchor=west] at (13.7,-1.625) {ogrodzenie: impuls 8\,s i~ping};
+  \fill[cDirect!60] (0,-2.2)  rectangle (0.6,-1.95);
+  \node[et, anchor=west] at (0.7,-2.075) {promocja DRBD, montowanie, usługa i~VIP};
+  \fill[cDirect!25] (13,-2.2) rectangle (13.6,-1.95);
+  \node[et, anchor=west] at (13.7,-2.075) {zatrzymanie i~start w~kolejności};
+\end{tikzpicture}

@@ -1,0 +1,31 @@
+seria 20261019-222225: 100 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 1, bufor 600; dziennik ~/ot-kampania/B2-3.log
+22:22:35 połączone 100/100, potwierdzone 1001, odrzucone 0, w buforach 0, w locie 1
+22:22:45 połączone 100/100, potwierdzone 2002, odrzucone 0, w buforach 0, w locie 1
+22:22:55 połączone 100/100, potwierdzone 3002, odrzucone 0, w buforach 0, w locie 1
+22:23:05 połączone 100/100, potwierdzone 4002, odrzucone 0, w buforach 0, w locie 1
+22:23:15 połączone 100/100, potwierdzone 5002, odrzucone 0, w buforach 0, w locie 1
+22:23:25 połączone 100/100, potwierdzone 6003, odrzucone 0, w buforach 0, w locie 0
+22:23:35 połączone 100/100, potwierdzone 7004, odrzucone 0, w buforach 0, w locie 0
+22:23:45 połączone 100/100, potwierdzone 8004, odrzucone 0, w buforach 0, w locie 0
+22:23:55 połączone 100/100, potwierdzone 9004, odrzucone 0, w buforach 0, w locie 0
+22:24:05 połączone 100/100, potwierdzone 10004, odrzucone 0, w buforach 0, w locie 0
+22:24:15 połączone 100/100, potwierdzone 11004, odrzucone 0, w buforach 0, w locie 0
+22:24:25 połączone 100/100, potwierdzone 12004, odrzucone 0, w buforach 0, w locie 0
+22:24:35 połączone 100/100, potwierdzone 13004, odrzucone 0, w buforach 0, w locie 0
+22:24:45 połączone 100/100, potwierdzone 14004, odrzucone 0, w buforach 0, w locie 0
+22:24:55 połączone 100/100, potwierdzone 15004, odrzucone 0, w buforach 0, w locie 0
+22:25:05 połączone 100/100, potwierdzone 16004, odrzucone 0, w buforach 0, w locie 0
+22:25:15 połączone 100/100, potwierdzone 17004, odrzucone 0, w buforach 0, w locie 0
+22:25:25 połączone 100/100, potwierdzone 17930, odrzucone 0, w buforach 0, w locie 74
+22:25:35 połączone 0/100, potwierdzone 17930, odrzucone 0, w buforach 819, w locie 0; ostatni błąd: brak odpowiedzi brokera
+22:25:45 połączone 0/100, potwierdzone 17930, odrzucone 0, w buforach 1143, w locie 0; ostatni błąd: połączenie: timed out
+22:25:55 połączone 100/100, potwierdzone 19833, odrzucone 0, w buforach 0, w locie 0
+22:26:05 połączone 100/100, potwierdzone 20833, odrzucone 0, w buforach 0, w locie 0
+22:26:15 połączone 100/100, potwierdzone 21833, odrzucone 0, w buforach 0, w locie 0
+22:26:25 połączone 100/100, potwierdzone 22833, odrzucone 0, w buforach 0, w locie 0
+22:26:35 połączone 100/100, potwierdzone 23833, odrzucone 0, w buforach 0, w locie 0
+22:26:45 połączone 100/100, potwierdzone 24833, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261019-222225: potwierdzone 25497, odrzucone 0, połączeń 200, zerwań 100
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/B2-3.log

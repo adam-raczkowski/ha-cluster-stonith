@@ -1,0 +1,36 @@
+\begin{tikzpicture}[
+    zd/.style={line width=0.9pt},
+    wym/.style={<->, thick},
+    wiersz/.style={opis, anchor=west, text width=2.7cm, align=left},
+    tlo/.style={opis, fill=white, inner sep=1.5pt},
+    pasek/.style={draw=black!60, minimum height=3.6mm, inner sep=1pt,
+                  font=\scriptsize, anchor=west},
+  ]
+  \def\czasA{5.0}\def\czasB{7.6}\def\czasC{10.8}
+  \draw[->, line width=1.1pt, black!70] (3.1,0) -- (15.1,0);
+  \node[opis, anchor=north east] at (15.1,-0.08) {czas};
+  \draw[zd, dashed, black!50] (\czasA,-4.0) -- (\czasA,0.95);
+  \draw[zd, cAlarm]           (\czasB,-4.0) -- (\czasB,0.95);
+  \draw[zd, dashed, cDirect]  (\czasC,-4.0) -- (\czasC,0.95);
+  \node[opis, anchor=south] at (\czasA,0.95) {ostatni zapis\\utrwalony};
+  \node[opis, anchor=south, text=cAlarm] at (\czasB,0.95) {\textbf{awaria}\\węzła aktywnego};
+  \node[opis, anchor=south, text=cDirect] at (\czasC,0.95) {usługa dostępna\\na drugim węźle};
+  \draw[wym] (\czasA,0.45) -- node[opis, fill=white] {\textbf{RPO}} (\czasB,0.45);
+  \draw[wym] (\czasB,0.45) -- node[opis, fill=white] {\textbf{RTO}} (\czasC,0.45);
+  \node[wiersz] at (0,-0.85) {\textbf{bloki}\\(DRBD, protokół~C)};
+  \fill[cDirect] (\czasB,-0.85) circle (1.2mm);
+  \node[tlo, anchor=west, align=left] at (\czasB+0.2,-0.85)
+    {RPO\,=\,0: zapis potwierdzany dopiero\\po utrwaleniu na obu węzłach};
+  \node[wiersz] at (0,-1.75) {\textbf{aplikacja}\\(MQTT, historian)};
+  \node[pasek, fill=cVlan!35, minimum width=6mm] at (\czasB-0.6,-1.75) {};
+  \node[tlo, anchor=east, align=right] at (\czasB-0.7,-1.75)
+    {okno ryzyka:\\PUBACK $\rightarrow$ COMMIT};
+  \node[tlo, anchor=west, align=left] at (\czasB+0.2,-1.75)
+    {przy awarii giną tylko pomiary z~okna,\\przy przełączeniu kontrolowanym -- żadne};
+  \node[wiersz] at (0,-2.75) {\textbf{urządzenia}\\obiektowe};
+  \node[pasek, fill=cLan!18, minimum width=7.3cm, align=center] at (\czasB,-2.75)
+    {bufor 10\,min (600 pomiarów): zaległości są dosyłane};
+  \node[wiersz] at (0,-3.6) {\textbf{cel dostępności}\\(\acs{sla} 99,9\,\%)};
+  \node[pasek, dashed, fill=white, minimum width=4.6cm, align=center] at (\czasB,-3.6)
+    {do 86,4\,s przerwy na dobę};
+\end{tikzpicture}

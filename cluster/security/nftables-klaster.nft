@@ -1,0 +1,53 @@
+#!/usr/sbin/nft -f
+# Zapora węzła klastra (propozycja, niewdrożona) — /etc/nftables-klaster.nft na obu węzłach.
+#
+# Własna tabela inet klaster: nie usuwa reguł libvirt ani innych tabel. Ruch przełączany
+# przez most OVS (np. zapasowy uplink przez sąsiada) nie przechodzi przez łańcuch input,
+# więc zapora dotyczy tylko ruchu do samego węzła.
+#
+# Trwale: unit nftables-klaster.service (wczytuje tę tabelę przy starcie, przed siecią).
+#
+# Bezpieczne włączenie (z automatycznym wycofaniem po 3 minutach):
+#   nft -c -f /etc/nftables-klaster.nft                  # tylko sprawdzenie składni
+#   systemd-run --on-active=3min --unit=zapora-wycofaj nft delete table inet klaster
+#   nft -f /etc/nftables-klaster.nft
+#   # sprawdzić: pcs status, corosync-cfgtool -s, cat /proc/drbd, ssh z PC, dane w Zabbixie
+#   systemctl stop zapora-wycofaj.timer                  # zostawić zaporę
+table inet klaster
+delete table inet klaster
+
+table inet klaster {
+    set wezly_lan { type ipv4_addr; elements = { 192.168.0.10, 192.168.0.11 } }
+    set wezly_kabel { type ipv4_addr; elements = { 10.10.10.1, 10.10.10.2 } }
+    set administracja { type ipv4_addr; flags interval; elements = { 192.168.0.0/24, 10.20.0.0/24 } }
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+        ct state established,related accept
+        ct state invalid drop
+        iif lo accept
+        meta l4proto { icmp, ipv6-icmp } accept
+
+        # Corosync knet: łącze 0 przez LAN, łącze 1 przez kabel 2,5G
+        ip saddr @wezly_lan udp dport 5405 accept
+        iifname "enp1s0" ip saddr @wezly_kabel udp dport 5406 accept
+        # replikacja DRBD tylko kablem bezpośrednim
+        iifname "enp1s0" ip saddr @wezly_kabel tcp dport 7788 accept
+        # pcsd: komunikacja między węzłami
+        ip saddr @wezly_lan tcp dport 2224 accept
+        ip saddr @wezly_kabel tcp dport 2224 accept
+        # SSH z LAN, z tunelu administracyjnego i od drugiego węzła kablem 2,5G
+        ip saddr @administracja tcp dport 22 accept
+        ip saddr @wezly_kabel tcp dport 22 accept
+        # agent Zabbix: tylko z serwera Zabbix (VM w LAN labu)
+        ip saddr 192.168.0.30 tcp dport 10050 accept
+        # usługi na adresie VIP (etap 1 — NAS); odkomentować po wdrożeniu usług
+        # ip daddr 192.168.0.50 ip saddr 192.168.0.0/24 tcp dport { 445, 2049, 8000 } accept
+        # usługa OT (cluster/services/ot/): MQTT i PostgreSQL na VIP (wdrożona 15.10.2026)
+        ip daddr 192.168.0.50 ip saddr 192.168.0.0/24 tcp dport { 1883, 5432 } accept
+
+        # rozgłoszenia i multicast (np. wykrywanie urządzeń TP-Link, UDP 29810) — odrzucane bez logu
+        meta pkttype { broadcast, multicast } drop
+        limit rate 5/minute log prefix "klaster-odrzucono: "
+    }
+}

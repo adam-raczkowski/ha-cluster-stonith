@@ -1,0 +1,37 @@
+# Dziennik agenta fence_esp32 z node2 (ocalały) — test T10, 20.10.2026
+# journalctl -t fence_esp32 -o short-precise  (okno 21:55–22:18, filtr START/PRZYJĘTO/KONIEC/PING/WYNIK)
+# T10a off: ogrodzenie node1 przez Pacemakera (delegate node2). T10b off/on: ręczne z CLI.
+
+# --- T10a: ogrodzenie node1 (awaria zasilania, kanał 1) ---
+paź 20 21:58:08.012799 node2 fence_esp32[582517]: t=1792526288012 +3ms [off plug=1] START akcji off (urządzenie 192.168.0.20:80)
+paź 20 21:58:08.069826 node2 fence_esp32[582517]: t=1792526288069 +60ms [off plug=1] PRZYJĘTO: akcja off, seq=15, impuls 8000 ms
+paź 20 21:58:16.188070 node2 fence_esp32[582517]: t=1792526296188 +8179ms [off plug=1] KONIEC IMPULSU: seq=15
+paź 20 21:58:19.260598 node2 fence_esp32[582517]: t=1792526299260 +11251ms [off plug=1] PING 192.168.0.10: brak odpowiedzi
+paź 20 21:58:19.260644 node2 fence_esp32[582517]: t=1792526299260 +11251ms [off plug=1] PING 10.10.10.1: brak odpowiedzi
+paź 20 21:58:19.260694 node2 fence_esp32[582517]: t=1792526299260 +11251ms [off plug=1] WYNIK: Success: Powered OFF
+
+# --- przejściowy monitor (jeden cykl monitora ESP32 z node2 przekroczył 5 s, kolejne OK, bez Failed) ---
+paź 20 22:03:25.280039 node2 fence_esp32[588500]: t=1792526605280 +5020ms [monitor plug=1] WYNIK: błąd: timed out
+
+# --- T10b off: node1 w S5 z zasilaniem (ręczny impuls z node2, kanał 1) ---
+paź 20 22:11:48.137792 node2 fence_esp32[596475]: t=1792527108137 +6ms [off plug=1] START akcji off (urządzenie 192.168.0.20:80)
+paź 20 22:11:48.191119 node2 fence_esp32[596475]: t=1792527108191 +59ms [off plug=1] PRZYJĘTO: akcja off, seq=16, impuls 8000 ms
+paź 20 22:11:56.309255 node2 fence_esp32[596475]: t=1792527116309 +8177ms [off plug=1] KONIEC IMPULSU: seq=16
+paź 20 22:11:59.379707 node2 fence_esp32[596475]: t=1792527119379 +11248ms [off plug=1] PING 192.168.0.10: brak odpowiedzi
+paź 20 22:11:59.379758 node2 fence_esp32[596475]: t=1792527119379 +11248ms [off plug=1] PING 10.10.10.1: brak odpowiedzi
+paź 20 22:11:59.379827 node2 fence_esp32[596475]: t=1792527119379 +11248ms [off plug=1] WYNIK: Success: Powered OFF
+
+# --- T10b on: włączenie node1 (ręczny impuls z node2, kanał 1) ---
+paź 20 22:15:52.405190 node2 fence_esp32[599931]: t=1792527352405 +5ms [on plug=1] START akcji on (urządzenie 192.168.0.20:80)
+paź 20 22:15:55.474654 node2 fence_esp32[599931]: t=1792527355474 +3075ms [on plug=1] PING 192.168.0.10: brak odpowiedzi
+paź 20 22:15:55.474694 node2 fence_esp32[599931]: t=1792527355474 +3075ms [on plug=1] PING 10.10.10.1: brak odpowiedzi
+paź 20 22:15:55.527427 node2 fence_esp32[599931]: t=1792527355527 +3128ms [on plug=1] PRZYJĘTO: akcja on, seq=17, impuls 400 ms
+paź 20 22:15:56.085844 node2 fence_esp32[599931]: t=1792527356085 +3686ms [on plug=1] KONIEC IMPULSU: seq=17
+paź 20 22:16:38.150829 node2 fence_esp32[599931]: t=1792527398150 +45751ms [on plug=1] PING 192.168.0.10: odpowiada
+paź 20 22:16:38.150875 node2 fence_esp32[599931]: t=1792527398150 +45751ms [on plug=1] WYNIK: Success: Powered ON
+
+# --- historia STONITH Pacemakera (stonith_admin --history '*' --verbose), wiersz z 20.10 ---
+turning off of node1 successful: delegate=node2, client=pacemaker-controld.1664, origin=node2, completed='2026-10-20 21:58:19.292172 +02:00'
+
+# --- ESP32 /status, seq kanału 1 (bazowy -> po T10a -> po T10b off -> po on) ---
+# seq: 14 -> 15 (T10a off) -> 16 (T10b off) -> 17 (on); kanał 2 nietknięty (14)

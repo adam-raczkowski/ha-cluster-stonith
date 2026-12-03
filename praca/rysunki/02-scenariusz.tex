@@ -1,0 +1,39 @@
+\begin{tikzpicture}[
+    sc/.style={urz, font=\scriptsize, inner sep=3.5pt},
+    rozsz/.style={sc, dashed, text=black!75},
+  ]
+  \node[sc, text width=2.0cm] (p1) at (1.2,2.0)  {\texttt{plc0001}};
+  \node[sc, text width=2.0cm] (p2) at (1.2,1.35) {\texttt{plc0002}};
+  \node[font=\scriptsize]     (pd) at (1.2,0.85) {$\vdots$};
+  \node[sc, text width=2.0cm] (pn) at (1.2,0.2)  {\texttt{plcNNNN}};
+  \node[opis, anchor=south] (pl) at (1.2,2.4) {\textbf{obiekt}\\sterowniki \acs{plc}};
+  \node[opis, text width=2.5cm] (pp) at (1.2,-0.85)
+    {pomiar co 1\,s, \acs{qos}~1,\\bufor 600 pomiarów\\(10\,min)};
+  \node[opis, anchor=south] (ct) at (7.2,2.35)
+    {\textbf{klaster \acs{ha}}: węzeł aktywny, adres usługi (\acs{vip})};
+  \node[sc, fill=cVlan!10, text width=1.6cm] (b1) at (4.95,1.6) {\textbf{broker}\\\acs{mqtt}};
+  \node[sc, fill=cVlan!10, text width=1.6cm] (b2) at (7.2,1.6)  {\textbf{kolektor}\\MQTT\,$\rightarrow$\,SQL};
+  \node[sc, fill=cVlan!10, text width=1.6cm] (b3) at (9.45,1.6) {\textbf{historian}\\PostgreSQL};
+  \node[rozsz, text width=2.6cm] (n) at (5.55,0.15)
+    {\textbf{NAS i~kopie zapasowe}\\(usługi pomocnicze)};
+  \node[rozsz, text width=2.6cm] (v) at (8.85,0.15)
+    {\textbf{maszyna wirtualna}\\z~warstwą \acs{hmi}};
+  \node[sc, fill=cDirect!14, text width=6.0cm] (r) at (7.2,-1.2)
+    {\textbf{wolumin replikowany}: dane wszystkich usług, kopia na obu węzłach};
+  \node[sc, text width=3.0cm] (z) at (13.35,1.6)
+    {\textbf{monitoring}\\Zabbix poza klastrem,\\alarmy e-mail};
+  \node[sc, text width=3.0cm] (o) at (13.35,0.15)
+    {\textbf{operatorzy}\\wizualizacja procesu};
+  \begin{scope}[on background layer]
+    \node[draw=cGray, rounded corners=3pt, fill=cBg, inner sep=4pt,
+          fit=(pl)(p1)(pn)] (pf) {};
+    \node[draw=cLan, rounded corners=3pt, fill=cBgNode, inner sep=5pt,
+          fit=(ct)(b1)(b3)(n)(v)(r)] (kf) {};
+  \end{scope}
+  \draw[->, thick, cLan] (pf.east |- b1.west) -- node[opis, above] {pomiary} (b1.west);
+  \draw[->, thick] (b1) -- (b2);
+  \draw[->, thick] (b2) -- (b3);
+  \draw[->, thick] (b3.south) -- (b3.south |- v.north);
+  \draw[->, thick] (v.east) -- (o.west);
+  \draw[->, dashed, cGray, thick] (z.west) -- node[opis, above] {\acs{vip}} (b3.east -| kf.east);
+\end{tikzpicture}

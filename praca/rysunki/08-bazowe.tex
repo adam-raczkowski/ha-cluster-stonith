@@ -1,0 +1,37 @@
+\begin{tikzpicture}[
+  et/.style={font=\footnotesize, anchor=east, align=right, inner sep=2pt},
+  wart/.style={font=\footnotesize, anchor=west, inner sep=2pt},
+  tyt/.style={font=\footnotesize\bfseries, anchor=south west, inner sep=0pt},
+  ]
+  \node[tyt] at (-4.3,0.45) {(a) zapis sekwencyjny blokami 1\,MiB [MB/s]};
+  \begin{scope}[x=0.018cm]
+    \fill[cGray!55]   (0,-0.18)  rectangle (482,0.18);
+    \node[et]   at (0,0)     {dysk lokalny};
+    \node[wart] at (482,0)   {482};
+    \fill[cLan!75]    (0,-0.73)  rectangle (306,-0.37);
+    \node[et]   at (0,-0.55) {na DRBD (protokół~C)};
+    \node[wart] at (306,-0.55) {306};
+    \fill[cDirect!75] (0,-1.28)  rectangle (309,-0.92);
+    \node[et]   at (0,-1.1)  {kabel 2,5\,GbE (\kod{iperf3})};
+    \node[wart] at (309,-1.1) {ok.~309 (2475\,Mb/s)};
+    \draw[black!60] (0,0.3) -- (0,-1.4);
+  \end{scope}
+  \node[tyt] at (-4.3,-2.05) {(b) wynik na DRBD względem dysku lokalnego (iloraz)};
+  \begin{scope}[x=7cm, yshift=-2.5cm]
+    \draw[dashed, black!50] (1,0.3) -- (1,-1.95) node[below, font=\scriptsize, text=black!70]
+      {1,0 -- bez narzutu replikacji};
+    \fill[cLan!75] (0,-0.18)  rectangle (0.64,0.18);
+    \node[et]   at (0,0)      {zapis sekwencyjny (MB/s)};
+    \node[wart] at (0.64,0)   {0,64};
+    \fill[cLan!75] (0,-0.73)  rectangle (0.64,-0.37);
+    \node[et]   at (0,-0.55)  {\kod{COMMIT}: zapisy z~\kod{fdatasync} na s};
+    \node[wart] at (0.64,-0.55) {0,64};
+    \fill[cAlarm!70] (0,-1.28) rectangle (0.16,-0.92);
+    \node[et]   at (0,-1.1)   {zapis losowy 4\,KiB (IOPS)};
+    \node[wart] at (0.16,-1.1) {0,16};
+    \fill[cDirect!65] (0,-1.83) rectangle (1.08,-1.47);
+    \node[et]   at (0,-1.65)  {odczyt losowy 4\,KiB (IOPS)};
+    \node[wart] at (1.08,-1.65) {1,08};
+    \draw[black!60] (0,0.3) -- (0,-1.95);
+  \end{scope}
+\end{tikzpicture}

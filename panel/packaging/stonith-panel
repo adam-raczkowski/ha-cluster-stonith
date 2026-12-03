@@ -1,0 +1,12 @@
+#!/usr/bin/python
+# -*- coding: utf-8 -*-
+"""Uruchamia panel STONITH zainstalowany obok: <prefiks>/lib/stonith-panel/stonith_panel."""
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib" / "stonith-panel"))
+
+from stonith_panel.app import main  # noqa: E402
+
+sys.exit(main())

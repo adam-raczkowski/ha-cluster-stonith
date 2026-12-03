@@ -1,0 +1,6 @@
+<pacemaker-result api-version="2.38" request="stonith_admin --history * --output-as=xml">
+  <list name="fencing history" count="1">
+    <fence_event action="off" target="node2" client="stonith_admin.40893" origin="node1" status="success" delegate="node1" completed="2026-10-02 23:51:49.191680 +02:00"/>
+  </list>
+  <status code="0" message="OK"/>
+</pacemaker-result>

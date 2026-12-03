@@ -1,0 +1,24 @@
+\begin{tikzpicture}[
+  scale=0.95, transform shape,
+  blok/.style={urz, font=\footnotesize, minimum width=3.2cm, minimum height=1.3cm, bezdziel},
+  ]
+  \node[blok, fill=cBgNode] (pm) at (0,0) {\textbf{\texttt{pacemaker-fenced}}\\węzeł ocalały};
+  \node[blok] (ag) at (5.85,0) {\textbf{agent \texttt{fence\_esp32}}\\Fence Agent API};
+  \node[blok, draw=cRelay, very thick, fill=cBgSt] (es) at (12.0,0)
+    {\textbf{urządzenie STONITH}\\ESP32 + W5500};
+  \node[blok, draw=cRelay, very thick, fill=cBgSt] (hw) at (12.0,-3.2)
+    {\textbf{moduł HW-279}\\przekaźnik K1 albo K2};
+  \node[blok, fill=cBgNode] (wz) at (0,-3.2) {\textbf{węzeł ogradzany}\\złącze PWR\_SW płyty głównej};
+  \draw[->, thick] (pm) -- node[opis, above] {żądanie \texttt{off}}
+    node[opis, below] {\texttt{nazwa=wartość}} (ag);
+  \draw[->, thick] (ag) -- node[opis, above] {\texttt{POST /off?node=N}}
+    node[opis, below] {nagłówek\\\texttt{X-Auth-Token}} (es);
+  \draw[->, thick, cRelay] (es) -- node[opis, left, text=cRelay]
+    {GPIO25 albo GPIO26:\\stan wysoki przez 8\,s} (hw);
+  \draw[->, thick, cRelay] (hw) -- node[opis, above, text=cRelay] {zwarte styki COM--NO}
+    node[opis, below, text=cRelay] {= wciśnięty przycisk zasilania} (wz);
+  \draw[->, thick, dashed, cLan] (ag.south) -- ++(0,-0.95) -| node[opis, pos=0.25, above, text=cLan]
+    {weryfikacja: ping adresu\\w~LAN i~na kablu 2,5\,GbE} (wz.north);
+  \draw[->, thick, dashed] (ag.north) to[bend right=22]
+    node[opis, above] {kod wyjścia 0: \emph{Powered OFF}} (pm.north);
+\end{tikzpicture}

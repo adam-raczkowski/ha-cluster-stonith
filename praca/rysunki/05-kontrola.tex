@@ -1,0 +1,22 @@
+\begin{tikzpicture}[
+  dec/.style={draw=black!75, thick, rounded corners=2pt, fill=cLan!8, align=center,
+              font=\scriptsize, minimum width=7.0cm, minimum height=0.78cm},
+  err/.style={draw=cAlarm, thick, rounded corners=2pt, fill=cAlarm!8, align=center,
+              font=\scriptsize, minimum width=5.4cm, minimum height=0.78cm},
+  ]
+  \node[dec] (d1) at (0,0) {nagłówek \texttt{X-Auth-Token} poprawny?};
+  \node[dec] (d2) at (0,-1.3) {ścieżka znana: \texttt{/off}, \texttt{/on}, \texttt{/reboot}, \texttt{/status}?};
+  \node[dec] (d3) at (0,-2.6) {metoda zgodna: POST dla akcji, GET dla \texttt{/status}?};
+  \node[dec] (d4) at (0,-3.9) {parametr \texttt{node} równy \texttt{1} albo \texttt{2}?};
+  \node[dec] (d5) at (0,-5.2) {kanał wolny (żadna akcja nie trwa)?};
+  \node[dec, draw=cDirect, fill=cDirect!14] (okn) at (0,-6.6)
+    {\textbf{202}: akcja przyjęta, przekaźnik załączony od razu};
+  \foreach \i/\kk/\oo in {1/401/\texttt{unauthorized}, 2/404/\texttt{not\_found},
+      3/405/{\texttt{method\_not\_allowed}, nagłówek \texttt{Allow}}, 4/400/\texttt{bad\_node},
+      5/409/{\texttt{busy} i~nazwa trwającej akcji}} {
+    \node[err] (e\i) at (7.6,{-1.3*(\i-1)}) {\textbf{\kk}: \oo};
+    \draw[->] (d\i) -- node[opis, above] {nie} (e\i);
+  }
+  \foreach \i/\j in {1/2,2/3,3/4,4/5} {\draw[->] (d\i) -- node[opis, right] {tak} (d\j);}
+  \draw[->] (d5) -- node[opis, right] {tak} (okn);
+\end{tikzpicture}

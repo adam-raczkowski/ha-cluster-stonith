@@ -1,0 +1,19 @@
+# /etc/default/ot-collector (oba węzły, jednakowy) — parametry kolektora historiana.
+# Zmiana wymaga restartu zasobu: pcs resource restart ot_collector.
+#
+# Broker na tym samym węźle (nasłuch localhost bez hasła, patrz mosquitto-klaster.conf).
+OT_BROKER=127.0.0.1
+OT_PORT=1883
+OT_TOPIC=zaklad/+/pomiar
+# QoS subskrypcji: 0 = bez potwierdzeń, 1 = broker dostarcza co najmniej raz.
+OT_QOS=1
+# 0 = sesja trwała (broker kolejkuje wiadomości QoS 1, gdy kolektor jest odłączony,
+# np. w trakcie przełączania); 1 = sesja czysta (wiadomości z przerwy giną).
+OT_CLEAN_SESSION=0
+# Zapis partiami: do OT_BATCH wiadomości lub co OT_BATCH_MS ms; potwierdzenie (PUBACK)
+# do brokera dopiero po COMMIT, więc to, co broker ma za dostarczone, jest na dyskach obu węzłów.
+OT_BATCH=500
+OT_BATCH_MS=100
+# Połączenie z bazą: gniazdo lokalne, uwierzytelnienie peer (użytkownik systemowy historian).
+OT_DB=dbname=historian
+OT_CLIENT_ID=historian

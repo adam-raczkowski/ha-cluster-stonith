@@ -1,0 +1,86 @@
+ten węzeł: ip_nonlocal_bind=1, kolektor Type=notify — SPRAWDŹ TO SAMO NA DRUGIM WĘŹLE
+Adding DRBD_FS g_ot (kind: Mandatory) (Options: first-action=start then-action=start)
+Adding g_ot ClusterVIP (kind: Mandatory) (Options: first-action=start then-action=start)
+--- różnice w CIB
+<diff format="2">
+  <change operation="delete" path="/cib/configuration/constraints/rsc_order[@id='order-DRBD_FS-ClusterVIP-mandatory']"/>
+  <change operation="delete" path="/cib/configuration/constraints/rsc_colocation[@id='colocation-ClusterVIP-DRBD_FS-INFINITY']"/>
+  <change operation="delete" path="/cib/configuration/constraints/rsc_colocation[@id='colocation-g_ot-ClusterVIP-INFINITY']"/>
+  <change operation="delete" path="/cib/configuration/constraints/rsc_order[@id='order-ClusterVIP-g_ot-mandatory']"/>
+  <change operation="create" path="/cib/configuration/constraints" position="5">
+    <rsc_colocation rsc="g_ot" with-rsc="DRBD_FS" score="INFINITY" id="colocation-g_ot-DRBD_FS-INFINITY"/>
+  </change>
+  <change operation="create" path="/cib/configuration/constraints" position="6">
+    <rsc_order first="DRBD_FS" then="g_ot" first-action="start" then-action="start" id="order-DRBD_FS-g_ot-mandatory"/>
+  </change>
+  <change operation="create" path="/cib/configuration/constraints" position="7">
+    <rsc_colocation rsc="ClusterVIP" with-rsc="g_ot" score="INFINITY" id="colocation-ClusterVIP-g_ot-INFINITY"/>
+  </change>
+  <change operation="create" path="/cib/configuration/constraints" position="8">
+    <rsc_order first="g_ot" then="ClusterVIP" first-action="start" then-action="start" id="order-g_ot-ClusterVIP-mandatory"/>
+  </change>
+</diff>
+crm_verify: konfiguracja poprawna
+--- 1. wypchnięcie zmiany przy obecnym stanie (oczekiwane: brak akcji)
+  (brak akcji)
+--- 2. T1: standby węzła node1 — kolejność PRZED zmianą
+ 1. Resource action: DRBD_r0 cancel=31000 on node2
+ 2. Resource action: fence_node2 stop on node1
+ 3. Resource action: ot_collector stop on node1
+ 4. Resource action: ping_lan stop on node1
+ 5. Resource action: ot_mosquitto stop on node1
+ 6. Resource action: ot_pgsql stop on node1
+ 7. Resource action: ClusterVIP stop on node1
+ 8. Resource action: DRBD_FS stop on node1
+ 9. Resource action: DRBD_r0 demote on node1
+10. Resource action: DRBD_r0 stop on node1
+11. Resource action: DRBD_r0 promote on node2
+12. Resource action: DRBD_FS start on node2
+13. Resource action: ClusterVIP start on node2
+14. Resource action: ot_pgsql start on node2
+15. Resource action: ot_mosquitto start on node2
+16. Resource action: ot_collector start on node2
+--- 2. T1: standby węzła node1 — kolejność PO zmianie
+ 1. Resource action: DRBD_r0 cancel=31000 on node2
+ 2. Resource action: ClusterVIP stop on node1
+ 3. Resource action: fence_node2 stop on node1
+ 4. Resource action: ot_collector stop on node1
+ 5. Resource action: ping_lan stop on node1
+ 6. Resource action: ot_mosquitto stop on node1
+ 7. Resource action: ot_pgsql stop on node1
+ 8. Resource action: DRBD_FS stop on node1
+ 9. Resource action: DRBD_r0 demote on node1
+10. Resource action: DRBD_r0 stop on node1
+11. Resource action: DRBD_r0 promote on node2
+12. Resource action: DRBD_FS start on node2
+13. Resource action: ot_pgsql start on node2
+14. Resource action: ot_mosquitto start on node2
+15. Resource action: ot_collector start on node2
+16. Resource action: ClusterVIP start on node2
+--- 3. T4: awaria węzła node1 PO zmianie
+ 1. Resource action: DRBD_r0 cancel=31000 on node2
+ 2. Fencing node1 (off)
+ 3. Resource action: DRBD_r0 promote on node2
+ 4. Resource action: DRBD_FS start on node2
+ 5. Resource action: ot_pgsql start on node2
+ 6. Resource action: ot_mosquitto start on node2
+ 7. Resource action: ot_collector start on node2
+ 8. Resource action: ClusterVIP start on node2
+--- 4. T9a: padnięcie brokera na node1 PO zmianie (monitor: not running)
+ 1. Resource action: ClusterVIP stop on node1
+ 2. Resource action: ot_collector stop on node1
+ 3. Resource action: ot_mosquitto stop on node1
+ 4. Resource action: ot_mosquitto start on node1
+ 5. Resource action: ot_collector start on node1
+ 6. Resource action: ClusterVIP start on node1
+--- 5. T9b: nieudany start brokera na node1 PO zmianie (zakaz węzła) — oczekiwane: cały stos przechodzi
+* Promote DRBD_r0:0 ( Unpromoted -> Promoted node2 )
+* Demote DRBD_r0:1 ( Promoted -> Unpromoted node1 )
+* Move DRBD_FS ( node1 -> node2 )
+* Move ClusterVIP ( node1 -> node2 )
+* Move ot_pgsql ( node1 -> node2 )
+* Move ot_mosquitto ( node1 -> node2 )
+* Move ot_collector ( node1 -> node2 )
+--- żywy CIB bez zmian: epoch="72" admin_epoch="0"
+CIB updated
+OK. Sprawdzenie: pcs constraint; pcs status; przebieg testowy T1 (docs/plan-serii-ot.md, A3).

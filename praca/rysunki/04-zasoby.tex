@@ -1,0 +1,33 @@
+\begin{tikzpicture}[
+  zas/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+              font=\scriptsize, inner sep=4.5pt},
+  ]
+  \node[zas, fill=cDirect!14, minimum width=6.4cm] (drbd) at (0,0)
+    {\textbf{\texttt{DRBD\_r0-clone}} (\texttt{ocf:linbit:drbd}, klon promowalny)\\
+     Promoted na jednym węźle, Unpromoted na drugim};
+  \node[zas, fill=cLan!12, minimum width=6.4cm] (fs) at (0,2.1)
+    {\textbf{\texttt{DRBD\_FS}} (\texttt{ocf:heartbeat:Filesystem})\\
+     \texttt{/dev/drbd0} $\rightarrow$ \texttt{/mnt/drbd}, ext4};
+  \node[zas, fill=cVlan!10, minimum width=6.4cm] (got) at (0,4.3)
+    {\textbf{\texttt{g\_ot}} (grupa zasobów usługi OT)\\
+     \texttt{ot\_pgsql} $\rightarrow$ \texttt{ot\_mosquitto} $\rightarrow$
+     \texttt{ot\_collector} (\texttt{systemd})};
+  \node[zas, fill=cLan!12, minimum width=6.4cm] (vip) at (0,6.5)
+    {\textbf{\texttt{ClusterVIP}} (\texttt{ocf:heartbeat:IPaddr2})\\\texttt{192.168.0.50/24}};
+  \draw[->, thick] (drbd) -- node[opis, right] {kolejność: \texttt{promote}, potem \texttt{start}}
+    node[opis, left] {kolokacja \texttt{INFINITY}} (fs);
+  \draw[->, thick] (fs) -- node[opis, right] {kolejność: \texttt{start}, potem \texttt{start}}
+    node[opis, left] {kolokacja \texttt{INFINITY}} (got);
+  \draw[->, thick] (got) -- node[opis, right] {kolejność: \texttt{start}, potem \texttt{start}}
+    node[opis, left] {kolokacja \texttt{INFINITY}} (vip);
+  \node[zas, minimum width=4.6cm] (ping) at (-4.7,-2.5)
+    {\textbf{\texttt{ping\_lan-clone}} (\texttt{ocf:pacemaker:ping})\\
+     ICMP do \texttt{192.168.0.1} i~\texttt{192.168.0.3}\\
+     atrybut węzła \texttt{pingd}: 0, 1000 albo 2000};
+  \draw[->, thick, cLan] (ping.east) -| node[opis, pos=0.75, right, text=cLan]
+    {preferencja\\roli Promoted} ([xshift=-12mm]drbd.south);
+  \node[zas, draw=cRelay, fill=cBgSt, minimum width=4.9cm] (f1) at (4.6,-2.0)
+    {\textbf{\texttt{fence\_node1}} (\texttt{stonith:fence\_esp32})\\działa na node2; zakaz: node1};
+  \node[zas, draw=cRelay, fill=cBgSt, minimum width=4.9cm] (f2) at (4.6,-3.2)
+    {\textbf{\texttt{fence\_node2}} (\texttt{stonith:fence\_esp32})\\działa na node1; zakaz: node2};
+\end{tikzpicture}

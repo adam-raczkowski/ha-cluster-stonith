@@ -1,0 +1,22 @@
+\begin{tikzpicture}[
+  scale=0.95, transform shape,
+  zas/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+              font=\scriptsize, inner sep=4pt, minimum width=3.0cm},
+  ]
+  \node[wezel, minimum width=4.4cm, minimum height=2.3cm] (a) at (-5.2,2.3) {};
+  \node[wezel, minimum width=4.4cm, minimum height=2.3cm] (b) at (5.2,2.3) {};
+  \node[font=\small\bfseries, anchor=north] at ([yshift=-2pt]a.north) {node1};
+  \node[font=\small\bfseries, anchor=north] at ([yshift=-2pt]b.north) {node2};
+  \node[zas, draw=cRelay] (f2) at ($(a.center)+(0,-0.3)$) {zasób \texttt{fence\_node2}\\\texttt{plug=2}};
+  \node[zas, draw=cVlan] (f1) at ($(b.center)+(0,-0.3)$) {zasób \texttt{fence\_node1}\\\texttt{plug=1}};
+  \node[ston, minimum width=3.6cm, minimum height=1.5cm] (e) at (0,-1.2)
+    {\textbf{urządzenie STONITH}\\\texttt{192.168.0.20}};
+  \draw[->, cRelay, line width=1.1pt] (a.south) |- node[opis, pos=0.75, above, text=cRelay]
+    {\texttt{POST /off?node=2}} ([yshift=2.5mm]e.west);
+  \draw[->, cRelay, line width=1.1pt] ([yshift=-2.5mm]e.east) -| node[opis, pos=0.25, below, text=cRelay]
+    {K2: przycisk node2} ([xshift=14mm]b.south);
+  \draw[->, cVlan, line width=1.1pt, densely dashed] (b.south) |- node[opis, pos=0.75, above, text=cVlan]
+    {\texttt{POST /off?node=1}} ([yshift=2.5mm]e.east);
+  \draw[->, cVlan, line width=1.1pt, densely dashed] ([yshift=-2.5mm]e.west) -| node[opis, pos=0.25, below, text=cVlan]
+    {K1: przycisk node1} ([xshift=-14mm]a.south);
+\end{tikzpicture}

@@ -1,0 +1,7 @@
+2026-10-19 22:39:59 start B5: urządzeń 100, QoS 1, bufor 600
+2026-10-19 22:41:09 pełne tempo: 6000 100 0.172069
+2026-10-19 22:42:09 ZDARZENIE — wykonaj i utwórz ~/ot-kampania/B5.zdarzenie
+2026-10-19 22:42:11 zdarzenie zgłoszone
+2026-10-19 22:43:41 usługa i zaległości w normie: 5993 100 0.141442
+2026-10-19 22:43:42 symulator zatrzymany: koniec serii 20261019-223959: potwierdzone 20962, odrzucone 0, połączeń 200, zerwań 100
+2026-10-19 22:43:42 koniec B5

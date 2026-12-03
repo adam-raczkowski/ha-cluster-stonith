@@ -1,0 +1,21 @@
+\begin{tikzpicture}
+  \node[urz, minimum width=4.6cm] (q) at (0,3.5)
+    {\textbf{QDevice} (\texttt{corosync-qnetd})\\\texttt{192.168.0.12:5403}\\
+     algorytm \texttt{ffsplit}, \textbf{1 głos}};
+  \node[wezel, minimum width=3.3cm, minimum height=2.0cm] (a) at (-5.4,0)
+    {\textbf{node1}\\\texttt{nodeid 1}\\\textbf{1 głos}};
+  \node[wezel, minimum width=3.3cm, minimum height=2.0cm] (b) at (5.4,0)
+    {\textbf{node2}\\\texttt{nodeid 2}\\\textbf{1 głos}};
+  \draw[kDirect] ([yshift=4.5mm]a.east) -- node[opis, above, text=cDirect]
+    {\textbf{łącze 1} -- aktywne (priorytet 2), UDP 5406\\
+     \texttt{10.10.10.1} $\leftrightarrow$ \texttt{10.10.10.2}, kabel bezpośredni}
+    ([yshift=4.5mm]b.west);
+  \draw[kLan] ([yshift=-4.5mm]a.east) -- node[opis, below, text=cLan]
+    {\textbf{łącze 0} -- zapasowe, UDP 5405\\
+     \texttt{192.168.0.10} $\leftrightarrow$ \texttt{192.168.0.11}, LAN}
+    ([yshift=-4.5mm]b.west);
+  \draw[draw=cGray, line width=0.9pt, dashed] (a.north) |- node[opis, pos=0.75, above]
+    {TCP 5403, TLS, przez LAN} (q.west);
+  \draw[draw=cGray, line width=0.9pt, dashed] (b.north) |- node[opis, pos=0.75, above]
+    {TCP 5403, TLS, przez LAN} (q.east);
+\end{tikzpicture}

@@ -1,0 +1,487 @@
+\chapter{Implementacja i konfiguracja klastra}
+\label{chap:implementacja}
+
+Opis dotyczy stanu klastra zaprojektowanego w~rozdziale~\ref{chap:projekt} z~okresu testów. Urządzenie \ac{stonith} i~agenta \textit{fence\_esp32} opisuje
+rozdział~\ref{chap:stonith}, a~pliki konfiguracyjne i~skrypty są w~repozytorium
+(dodatek~\ref{app:repozytorium}). Składniki klastra pochodzą z~pakietów Ubuntu Server
+26.04~LTS. Wdrożenie wymagało ośmiu poprawek: dwóch w~skryptach z~pakietów, czyli w~handlerze \textit{crm-fence-peer.sh} i~agencie \textit{IPaddr2}, trzech w~konfiguracji sieci i~trzech
+w~domyślnej konfiguracji pakietów usługi \ac{ot}. Siedem z~nich dotyczy styku składników,
+a~tylko poprawka agenta \textit{IPaddr2} usuwa błąd wewnątrz jednego pakietu.
+
+\section{Wdrożenie klastra}
+\label{sec:06-instalacja}
+
+Sama instalacja węzłów sprowadziła się do uruchomienia skryptów, a~zmiany konfiguracji
+Pacemakera przygotowywano w~kopii bazy \acs{cib} i~wysyłano do klastra jedną aktualizacją.
+Więcej pracy wymagało to, czego skrypty nie przewidziały: priorytet \acs{rstp} trzeba było
+przenieść poza netplan, adres na kablu bezpośrednim tracił się bez nośnej, a~sieć przy starcie
+czekała na serwer DNS. Do tego doszły ogradzanie na poziomie zasobu \acs{drbd} oraz poprawki
+handlera \textit{crm-fence-peer.sh} i~agenta \textit{IPaddr2}.
+
+\subsection{Węzły i~skrypty wdrożeniowe}
+\label{sec:06-system}
+
+Oba węzły mają jednakowy układ dysku \ac{ssd} Kingston A400 (240\,GB): główny system plików ext4
+oraz grupę woluminów \ac{lvm} \textit{vg\_cluster} z~woluminem \textit{lv\_drbd} pod urządzeniem
+\textit{/dev/drbd0}. System plików ext4 na tym urządzeniu (155\,GiB) montuje w~katalogu
+\textit{/mnt/drbd} wyłącznie Pacemaker, i~to tylko na węźle z~rolą \textit{Primary}. Nazwy węzłów
+łącze~0 Corosync i~usługa \textit{pcsd} rozwiązują z~pliku \textit{/etc/hosts}, bez serwera DNS.
+
+Konfigurację klastra zapisano w~skryptach i~plikach katalogu \textit{cluster/} repozytorium.
+Nemeth i~in.~\cite{nemeth2017} zalecają konfigurację odtwarzalną z~kodu: drugi węzeł
+konfiguruje się wtedy identycznie, zmianę można przejrzeć przed wykonaniem, a~stan odtworzyć
+po awarii. Skrypty najpierw sprawdzają warunki wstępne samym odczytem. Skrypty zmieniające
+konfigurację Pacemakera mają opcję \textit{-{}-dry-run}, która pokazuje zmianę bez jej stosowania,
+a~wykonują ją dopiero po wpisaniu słowa „tak”. Sekrety nie trafiają do repozytorium ani do
+konfiguracji klastra. Token urządzenia \ac{stonith} węzeł czyta z~pliku w~chwili ogradzania.
+
+Klaster z~działającym ogradzaniem istniał od 2.10.2026. Dzień później dodano kabel bezpośredni z~replikacją \ac{drbd}, potem most Open vSwitch z~\ac{rstp}, i~włączono
+tryb \textit{resource-and-stonith}, 4.10.2026 wdrożono zabezpieczenia, a~15.10.2026 usługę
+\ac{ot}. Późniejsze zmiany wprowadzano na działającym klastrze, przy usłudze uruchomionej
+na jednym z~węzłów.
+
+\subsection{Zmiany konfiguracji Pacemakera w~kopii CIB}
+\label{sec:06-cib}
+
+Pacemaker przechowuje konfigurację w~bazie \ac{cib} replikowanej na wszystkie węzły
+i~reaguje na każdą jej zmianę~\cite{pacemaker-explained}, więc polecenia \textit{pcs} wykonywane
+jedno po drugim na działającym klastrze przeprowadzają go przez wszystkie stany pośrednie. Nie
+jest to obojętne. Przy zamianie ograniczeń kolejności adres \ac{vip} między usunięciem starych a~dodaniem nowych
+mógłby zostać przeniesiony albo zatrzymany. Skrypty zmieniające konfigurację Pacemakera pracują na kopii
+konfiguracji (ang.~\emph{shadow CIB})~\cite{vanvugt2014} według schematu
+z~rysunku~\ref{fig:06-cib}.
+Przed wypchnięciem skrypt pokazuje różnice (\textit{crm\_diff}), a~skrypty usługi \ac{ot}
+dodatkowo sprawdzają konfigurację (\textit{crm\_verify}) i~symulują reakcję klastra
+(\textit{crm\_simulate}) na samą zmianę i~na awarię węzła aktywnego. Polecenie
+\textit{pcs cluster cib-push} z~parametrem \textit{diff-against} przesyła do klastra tylko różnicę,
+jako jedną aktualizację CIB. Tak zamieniono cztery ograniczenia usługi \ac{ot} bez żadnej
+akcji na zasobach (punkt~\ref{sec:06-vippoot}).
+
+\begin{figure}[H]
+\centering
+\input{rysunki/06-cib}
+\caption[Zmiana konfiguracji Pacemakera w~kopii CIB]{Zmiana konfiguracji Pacemakera
+w~kopii CIB: zmiany i~kontrole wykonywane są poza klastrem, a~do klastra trafia jedna,
+atomowa różnica (opracowanie własne)}
+\label{fig:06-cib}
+\end{figure}
+
+\subsection{Priorytet RSTP poza netplanem}
+\label{sec:06-rstp}
+\label{sec:06-netplan}
+
+Interfejsy węzła opisują dwa pliki netplan~\cite{netplan-yaml}. Plik \textit{00-direct.yaml}
+dotyczy karty \textit{enp1s0} łącza bezpośredniego (sieć \textit{10.10.10.0/30}, \ac{vlan}~100),
+a~\textit{01-br0.yaml} mostu \textit{br0} w~\ac{ovs} z~portami \textit{eno1}
+i~\textit{enp1s0.100}, adresem węzła i~włączonym \ac{rstp}. Trzy ustawienia sieci poprawiono
+4.10.2026 (tabela~\ref{tab:06-siec}).
+
+Most \textit{br0} ma priorytet 61440, aby korzeniem drzewa pozostał przełącznik S1
+z~priorytetem 32769 (rozdział~\ref{chap:projekt}). Pierwotnie priorytet zapisano w~netplanie.
+Przy starcie node2 w~czasie aktualizacji węzłów 4.10.2026 usługa przestała przez to działać na
+42\,s, choć obsługujący ją node1 był sprawny (rysunek~\ref{fig:06-incydent}). Przy każdym
+starcie systemu i~każdym \textit{netplan apply} netplan usuwa ustawienia \ac{ovs} oznaczone swoim
+znacznikiem w~polu \textit{external-ids} i~odtwarza je po kolei: najpierw włącza \ac{rstp},
+a~potem ustawia priorytet. Między tymi krokami node2 miał priorytet domyślny 32768, ogłosił
+się korzeniem, a~przełącznik przebudował drzewo. Porty przełącznika bez \ac{rstp} po drugiej
+stronie (router, Raspberry~Pi z~arbitrem QNetd, urządzenie \ac{stonith}) wróciły do
+przekazywania ramek po dwóch okresach opóźnienia przekazywania (ang.~\emph{forward delay}),
+czyli po 30\,s~\cite{ieee8021d}. Węzeł node1 stracił połączenie z~arbitrem, a~ponieważ node2
+nie był jeszcze członkiem klastra, miał jeden z~trzech głosów. Zgodnie z~polityką
+\textit{no-quorum-policy=stop} zatrzymał usługę i~wznowił ją po powrocie sieci.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/06-incydent}
+\caption[Przebieg incydentu RSTP przy starcie node2]{Przebieg incydentu RSTP przy starcie
+node2 4.10.2026: chwilowa utrata roli korzenia przez przełącznik zatrzymała ruch za
+przełącznikiem na 30,7\,s, a~utrata kworum przez node1 zatrzymała usługę na 42,2\,s
+(opracowano na podstawie dzienników węzłów, sondy \textit{failover\_probe.py} i~historii Zabbixa)}
+\label{fig:06-incydent}
+\end{figure}
+
+Poprawka przenosi priorytet do bazy Open vSwitch bez znacznika netplanu, a~takich wpisów netplan
+nie usuwa ani nie odtwarza. Skrypt \textit{rstp-priority.sh} jedną transakcją \textit{ovs-vsctl}
+zostawia wartość 61440 i~usuwa jedynie znacznik, bez wpływu na ruch, a~jeśli plik
+\textit{01-br0.yaml} nadal zawiera priorytet, odmawia działania. Poprawkę wdrożono 4.10.2026
+najpierw na node1, przed jego restartem, który przebiegł bez przerwy usługi, a~potem na node2. W~bazie \ac{ovs} są też ustawienia portu \textit{enp1s0.100}
+\textit{rstp-port-auto-edge=false} i~\textit{rstp-port-admin-edge=false}: port, który nie
+odbiera ramek \ac{bpdu}, nie uzna się sam za brzegowy i~nie otworzy pętli~\cite{ovs-rstp}. Po
+stronie przełącznika incydentowi zapobiegłyby \textit{spanning-tree guard root} na portach
+węzłów i~\textit{portfast} na portach urządzeń końcowych. Według kopii konfiguracji przełącznika
+z~20.10.2026 ich nie wdrożono, więc roli korzenia pilnuje tylko priorytet po stronie
+węzłów (rozdział~\ref{chap:podsumowanie}).
+
+\subsection{Adres na kablu bez nośnej}
+\label{sec:06-carrier}
+
+Po każdym restarcie z~4.10.2026 \ac{drbd} na węźle aktywnym przechodził w~stan
+\textit{StandAlone}, czyli rezygnował z~ponownego połączenia z~partnerem. Przyczyna leżała poza
+\ac{drbd}. Gdy restartowany
+partner wyłączał kartę, kabel bezpośredni tracił nośną, a~\textit{systemd-networkd} zdejmował
+z~karty adres, ponieważ w~systemd~259 \textit{IgnoreCarrierLoss} domyślnie przyjmuje wartość
+\textit{ConfigureWithoutCarrier}, czyli \textit{no}~\cite{systemd-network}. Niespełna 2\,s
+później \ac{drbd} przy próbie połączenia otrzymywał błąd \textit{EADDRNOTAVAIL}, który \ac{drbd}~8.4 traktuje jako błąd
+konfiguracji. Połączenie wracało tylko dzięki \textit{drbdadm adjust} wykonywanemu przez agenta
+zasobu przy starcie wracającego węzła; po samym wyjęciu kabla replikacja nie wróciłaby bez
+interwencji administratora.
+
+Poprawką jest ustawienie \textit{ignore-carrier: true} dla karty \textit{enp1s0}~\cite{netplan-yaml},
+które netplan przekłada na \textit{ConfigureWithoutCarrier=yes}. Zmianę wdrożono bez
+\textit{netplan apply}, które usunęłoby adres \ac{vip} (tabela~\ref{tab:06-pulapki}). Plik dla
+\textit{systemd-networkd} wygenerowano poleceniem \textit{netplan generate -{}-root-dir}
+w~katalogu próbnym, porównano z~bieżącym plikiem w~\textit{/run/systemd/network}, podmieniono
+i~przeładowano poleceniem \textit{networkctl reload}. \ac{drbd}, Corosync i~adres \ac{vip}
+działały przy tym bez przerwy.
+
+\subsection{Warunek gotowości sieci przy starcie}
+\label{sec:06-waitonline}
+
+Netplan generuje dla usługi \textit{systemd-networkd-wait-online} warunek
+\textit{-{}-any -{}-dns -o routable -i enp1s0}, który wymaga, by kabel bezpośredni był routowalny
+i~miał serwer DNS~\cite{systemd-wait-online}. Na kablu nie ma jednak serwera DNS,
+dlatego warunek nie mógł zostać spełniony. Start systemu czekał pełne 2\,min, a~Corosync, uruchamiany po
+\textit{network-online.target}, dołączał do klastra ok.~2\,min po starcie węzła. W~teście awarii jądra wydłużało to powrót ogrodzonego węzła do
+klastra. Dodatkowy plik \textit{20-klaster.conf}, czytany po pliku netplanu, kasuje pustym wpisem
+\textit{ExecStart=} warunek netplanu i~ustawia własny: most \textit{br0} ma być routowalny,
+a~karta \textit{enp1s0} ma mieć adres także bez nośnej. Limit oczekiwania wynosi 60\,s.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Poprawki konfiguracji sieci węzłów]{Poprawki konfiguracji sieci węzłów wprowadzone
+4.10.2026 (opracowanie własne)}\label{tab:06-siec}
+\begin{tabularx}{\linewidth}{@{}P{3.0cm} L P{3.4cm} P{3.0cm}@{}}
+\toprule
+\textbf{Objaw} & \textbf{Przyczyna} & \textbf{Poprawka} & \textbf{Sposób wdrożenia}\\
+\midrule
+utrata korzenia RSTP przy starcie węzła; 30\,s przerwy w~sieci, 42\,s przerwy usługi
+  & netplan usuwa swoje ustawienia OVS i~odtwarza RSTP przed priorytetem
+  & priorytet 61440 w~bazie OVS bez znacznika netplanu (\textit{rstp-priority.sh})
+  & jedna transakcja \textit{ovs-vsctl}, bez wpływu na ruch\\
+\liniaWiersza
+DRBD w~stanie \textit{StandAlone} po restarcie partnera
+  & \textit{systemd-networkd} zdejmuje adres z~kabla bez nośnej; DRBD~8.4 nie może związać gniazda
+  & \textit{ignore-carrier: true} dla \textit{enp1s0}
+  & \textit{netplan generate -{}-root-dir}, podmiana pliku, \textit{networkctl reload}\\
+\liniaWiersza
+Corosync dołącza do klastra ok.~2\,min po starcie węzła
+  & warunek netplanu czeka na serwer DNS na kablu bezpośrednim
+  & własny warunek: \textit{br0} routowalny, \textit{enp1s0} z~adresem, limit 60\,s
+  & plik \textit{20-klaster.conf}, netplan bez zmian\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Ogradzanie na poziomie zasobu DRBD}
+\label{sec:06-drbd}
+\label{sec:06-handlery}
+
+\ac{stonith} chroni przed jednoczesną pracą dwóch węzłów aktywnych, a~ogradzanie na poziomie
+zasobu \ac{drbd} przed promocją węzła z~nieaktualną kopią danych
+(rozdział~\ref{chap:projekt}). Zasób \textit{r0} ma politykę \textit{fencing resource-and-stonith}
+i~dwa handlery z~pakietu \textit{drbd-utils}: \textit{fence-peer}, wywołujący
+\textit{crm-fence-peer.sh -{}-role=Promoted}, i~\textit{after-resync-target}, wywołujący
+\textit{crm-unfence-peer.sh}~\cite{drbd-guide}. Pierwszy zakłada w~CIB blokadę promocji partnera,
+czyli ograniczenie \textit{drbd-fence-by-handler-r0-DRBD\_r0-clone}, i~do końca resynchronizacji
+Pacemaker nie wypromuje partnera nawet po awarii węzła aktywnego
+(rysunek~\ref{fig:06-drbd-fence}). W~polityce \textit{resource-and-stonith} zapisy czekają na
+wynik handlera. Z~poprawką z~punktu~\ref{sec:06-fencepeer} handler kończy się po ok.~0,07\,s,
+bez niej po 90\,s. Politykę włączono po zainstalowaniu poprawki, 3.10.2026, poleceniem
+\textit{drbdadm adjust r0} na obu węzłach, bez przerwy w~pracy usługi.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/06-drbd-fence}
+\caption[Ogradzanie na poziomie zasobu DRBD]{Ogradzanie na poziomie zasobu DRBD: handler
+\textit{fence-peer} zakłada w~CIB blokadę promocji partnera, a~\textit{after-resync-target}
+zdejmuje ją po resynchronizacji (opracowano na podstawie~\cite{drbd-guide})}
+\label{fig:06-drbd-fence}
+\end{figure}
+
+\subsection{Poprawka handlera \textit{crm-fence-peer.sh}}
+\label{sec:06-fencepeer}
+
+Skrypt \textit{crm-fence-peer.sh} z~pakietu \textit{drbd-utils}~9.22 wymagał przy Pacemakerze~3
+dwóch zmian. Pierwsza jest prosta: skrypt domyślnie zakłada ograniczenie dla roli
+\textit{Master}, którą odrzuca schemat CIB \textit{pacemaker-4.0}, więc w~konfiguracji handlera
+podano parametr \textit{-{}-role=Promoted}. Druga dotyczy kodu (listing~\ref{lst:06-fencepatch}).
+Pacemaker od wersji 2.1.7 zapisuje w~elemencie \textit{node\_state} atrybuty \textit{in\_ccm}
+i~\textit{crmd} jako znacznik czasu zamiast wartości \textit{true} i~\textit{online}, przez co
+skrypt nie rozpoznawał osiągalnego partnera i~zawsze czekał pełny limit 90\,s. W~dzienniku node2 z~3.10.2026 handler bez poprawki
+zakończył się po 91,05\,s (\emph{peer is not reachable}), a~z~poprawką po 0,07\,s
+(\emph{peer is reachable}). Bez poprawki promocja przekraczała limit operacji
+\textit{promote} (90\,s), a~usługa była niedostępna ok.~100\,s. Skrypt
+\textit{crm-unfence-peer.sh} jest dowiązaniem do tego samego pliku i~poprawka obejmuje oba
+handlery.
+
+\begin{lstlisting}[caption={Poprawka \textit{cluster/crm-fence-peer-pacemaker3.patch} (wcięcia tabulacji zastąpiono spacjami)},label={lst:06-fencepatch},basicstyle=\ttfamily\footnotesize,upquote=true]
+--- a/drbd/crm-fence-peer.sh
++++ b/drbd/crm-fence-peer.sh
+@@ -560,6 +560,10 @@
+         ha=\"dead\")    ha_dead=true ;;
+         esac
+     done
++    # lab patch: Pacemaker >= 2.1.7 zapisuje in_ccm/crmd jako znacznik czasu
++    # (0 = poza klastrem) zamiast true/false i online/offline.
++    [[ $in_ccm =~ ^[0-9]+$ ]] && { (( in_ccm > 0 )) && in_ccm=true || in_ccm=false; }
++    [[ $crmd =~ ^[0-9]+$ ]] && { (( crmd > 0 )) && crmd=online || crmd=offline; }
+
+     # if it is not enabled, no point in waiting for it.
+     if ! $stonith_enabled ; then
+\end{lstlisting}
+
+\subsection{Poprawka agenta \textit{IPaddr2}}
+\label{sec:06-ipaddr2}
+\label{sec:06-divert}
+
+W~pakiecie \textit{resource-agents}~4.17 obsługa alternatywnych nazw kart sieciowych
+(\textit{altname}) w~agencie \textit{ocf:heartbeat:IPaddr2} ma dwa błędy, które razem
+uniemożliwiały przeniesienie adresu \ac{vip}. Gdy adresu nie ma na żadnej karcie, funkcja
+\textit{find\_interface} zwraca spację zamiast pustego wyniku, a~funkcja \textit{ip\_served}
+sprawdza wtedy stan wszystkich interfejsów węzła. Każdy interfejs w~stanie DOWN, np. nieużywany
+mostek \textit{virbr0} albo kabel do wyłączonego partnera, daje kod~5 (\emph{not installed}),
+po którym Pacemaker zakazuje uruchamiania zasobu na tym węźle. W~efekcie adres \ac{vip} nie
+przechodził na węzeł, który przeżył awarię partnera. Drugi błąd był mniej widoczny. Polecenie
+\textit{ip addr show} otrzymywało naraz nazwę karty i~jej nazwy alternatywne, a~takie wywołanie
+jest niepoprawne, więc kontrola stanu łącza karty nigdy nie działała. Dwuwierszowa poprawka zwraca pusty wynik, gdy adresu nie ma na żadnej karcie, i~przekazuje do
+polecenia \textit{ip} tylko podstawową nazwę karty. Węzeł bez adresu \ac{vip} zgłasza teraz
+kod~7 (zasób nie działa), co potwierdza wynik sprawdzenia zasobu zapisany w~CIB.
+
+Obie poprawki (tabela~\ref{tab:06-latki}) zainstalowano przez mechanizm przekierowań
+\textit{dpkg-divert}~\cite{dpkg-divert}: aktualizacja pakietu zapisuje nową wersję pliku z~przyrostkiem \textit{.distrib}, a~poprawiony
+plik zostaje na miejscu. Oryginał kopiuje się obok przed rejestracją przekierowania z~opcją
+\textit{-{}-no-rename}, a~poprawiony plik zastępuje go atomowym wywołaniem \textit{mv}, dzięki
+czemu monitor zasobu \ac{vip}, wywołujący agenta co 20\,s, nie trafia na brak pliku. Wycofanie
+jest proste. Gdy poprawka trafi do pakietu, wystarczy usunąć plik i~przekierowanie.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Poprawki oprogramowania z~pakietów]{Poprawki oprogramowania z~pakietów Ubuntu
+zainstalowane na obu węzłach (opracowanie własne)}\label{tab:06-latki}
+\begin{tabularx}{\linewidth}{@{}P{3.3cm} L L P{3.0cm}@{}}
+\toprule
+\textbf{Poprawka (pakiet)} & \textbf{Błąd} & \textbf{Skutek bez poprawki} & \textbf{Wynik}\\
+\midrule
+\textit{crm-fence-peer-pacemaker3.patch} (\textit{drbd-utils} 9.22)
+  & znacznik czasu w~atrybutach \textit{in\_ccm} i~\textit{crmd} nierozpoznawany; rola \textit{Master} odrzucana przez schemat CIB
+  & handler zawsze czeka 90\,s (zmierzono 91,05\,s); promocja przekracza limit, usługa niedostępna ok.~100\,s
+  & blokada po 0,07\,s; możliwy tryb \textit{resource-and-stonith}\\
+\liniaWiersza
+\textit{ipaddr2-altname.patch} (\textit{resource-agents} 4.17)
+  & spacja zamiast pustego wyniku; nazwa karty z~nazwami alternatywnymi w~wywołaniu \textit{ip}
+  & kod~5 na węźle bez VIP i~zakaz uruchomienia adresu na węźle, który przeżył awarię
+  & kod~7; VIP przechodzi na partnera\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Usługa OT, monitoring i~eksploatacja}
+\label{sec:06-eksploatacja}
+
+Na wdrożonym klastrze uruchomiono usługę \acs{ot} jako grupę zasobów Pacemakera, a~po
+pierwszym przebiegu kampanii testów zmieniono kolejność startu tak, by adres \acs{vip}
+uruchamiał się po grupie usługi. Klaster działa też z~monitoringiem w~systemie Zabbix,
+zabezpieczeniami i~rozłożonymi aktualizacjami węzłów, ale część pułapek, jak usunięcie adresu
+\acs{vip} przez \textit{netplan apply}, zostaje i~wymaga od administratora pamięci, a~nie
+zmiany konfiguracji.
+
+\subsection{Usługa OT w~Pacemakerze}
+\label{sec:06-ot}
+\label{sec:06-ot-zasady}
+
+Usługę \ac{ot}, czyli historian pomiarów przesyłanych protokołem \ac{mqtt}
+(rozdział~\ref{chap:projekt}), wdrożono 15.10.2026 wyłącznie z~pakietów Ubuntu
+(PostgreSQL~18.6, Mosquitto~2.0.22, \textit{paho-mqtt}~2.1.0, \textit{psycopg2}~2.9.11).
+Skrypt \textit{install-node.sh} zakłada na obu węzłach konta usług o~stałych numerach UID i~GID przed instalacją
+pakietów. Pliki na \ac{drbd} należą do numerów UID i~GID, a~pakiety nadałyby kontom kolejne wolne numery
+systemowe, które na dwóch węzłach mogłyby się różnić; po przełączeniu usługa nie miałaby wtedy
+dostępu do własnych danych. Skrypt wyłącza też jednostki systemd tych usług, ponieważ uruchamia je
+wyłącznie Pacemaker. Skrypt \textit{init-data.sh} tworzy jednorazowo na węźle Primary bazę
+danych i~katalog trwałości brokera na \ac{drbd}, a~\textit{pcs-ot.sh} grupę \textit{g\_ot}
+z~trzema zasobami typu \textit{systemd} (\textit{ot\_pgsql}, \textit{ot\_mosquitto},
+\textit{ot\_collector}). Jednostki mają \textit{Restart=no}. Padnięcie procesu wykrywa monitor
+zasobu co 15\,s, a~o~restarcie decyduje klaster.
+
+Wdrożenie ujawniło trzy pułapki domyślnej konfiguracji pakietów, przygotowanej dla usługi
+działającej samodzielnie, z~danymi w~katalogu domyślnym; wszystkie obsługuje już
+\textit{install-node.sh}. Generator pakietu \textit{postgresql-common} włączał instancję bazy przy
+każdym starcie systemu, gdy plik \textit{start.conf} zawierał \textit{auto}. Baza startowałaby
+wtedy poza Pacemakerem, dlatego wpis zmieniono na \textit{manual}. Mosquitto~2.0 nie startował,
+ponieważ plik konfiguracyjny z~pakietu już ustawia \textit{persistence\_location}, a~drugiego wpisu
+z~katalogu \textit{conf.d} broker nie przyjmuje. Wpis z~pakietu zakomentowano. Profil AppArmor
+brokera dopuszczał tylko katalog \textit{/var/lib/mosquitto} i~broker nie otwierał pliku haseł na
+\ac{drbd}. Profil uzupełniono lokalnie o~katalog \textit{/mnt/drbd/mosquitto}.
+Ta pułapka miała widoczny skutek. Nieudany start brokera na node1 przeniósł przez obowiązkową kolokację cały stos, czyli \ac{drbd}, system plików i~adres
+\ac{vip}, na node2, kolejny błąd z~powrotem, po czym grupa pozostała zatrzymana do poprawienia
+profilu i~polecenia \textit{pcs resource cleanup}.
+
+Nieudany start zasobu domyślnie wyklucza węzeł (\textit{start-failure-is-fatal=true}),
+a~kolokacja przenosi wtedy cały stos~\cite{pacemaker-explained}. Wynikają z~tego trzy zasady
+zmian w~działającej usłudze. Zmiany wykonuje się przy grupie w~trybie niezarządzanym, w~którym Pacemaker nie reaguje na błędy zasobów i~pomyłka
+w~konfiguracji nie przenosi usługi. Zasoby grupy nie mają wygasania błędów
+(\textit{failure-timeout}), gdyż po wygaśnięciu błędu wykluczony węzeł znów byłby dopuszczony
+i~błąd obecny na obu węzłach przerzucałby stos cyklicznie, zamiast zatrzymać go po dwóch
+przeniesieniach. Kolejne usługi dodawane przy adresie \ac{vip} mają otrzymywać
+\textit{critical=false}, aby ich awaria nie przenosiła usługi \ac{ot}, i~startować przed
+adresem \ac{vip}.
+
+\subsection{Wdrożenie poprawki „VIP po grupie OT”}
+\label{sec:06-vippoot}
+
+Pierwotnie adres \ac{vip} startował przed grupą \textit{g\_ot}. W~pierwszym przebiegu kampanii
+z~przełączeniem kontrolowanym urządzenia łączyły się z~brokerem na nowym węźle,
+zanim kolektor wznowił sesję, i~utracono 369 potwierdzonych pomiarów
+(rozdział~\ref{chap:projekt}). Poprawka uruchamia adres \ac{vip} po całej grupie i~zatrzymuje
+go jako pierwszy. Wymagała jednej zmiany w~konfiguracji klastra i~dwóch w~plikach na węzłach
+(tabela~\ref{tab:06-vippoot}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption[Zmiany poprawki „VIP po grupie OT”]{Zmiany poprawki „VIP po grupie OT” wdrożonej
+18.10.2026 (opracowanie własne)}\label{tab:06-vippoot}
+\begin{tabularx}{\linewidth}{@{}P{2.9cm} P{3.6cm} L@{}}
+\toprule
+\textbf{Element} & \textbf{Plik} & \textbf{Zmiana}\\
+\midrule
+kolejność i~kolokacja
+  & \textit{pcs-vip-po-ot.sh}
+  & usuwa 4 ograniczenia (VIP z~\textit{DRBD\_FS}, \textit{DRBD\_FS} $\rightarrow$ VIP, \textit{g\_ot} z~VIP, VIP $\rightarrow$ \textit{g\_ot}) i~dodaje 4 (\textit{g\_ot} z~\textit{DRBD\_FS}, \textit{DRBD\_FS} $\rightarrow$ \textit{g\_ot}, VIP z~\textit{g\_ot}, \textit{g\_ot} $\rightarrow$ VIP)\\
+\liniaWiersza
+nasłuch na adresie VIP, zanim węzeł go ma
+  & \textit{sysctl-vip.conf}, na węźle \textit{/etc/sysctl.d/60-klaster-vip.conf}
+  & \textit{net.ipv4.ip\_nonlocal\_bind = 1}~\cite{kernel-ip-sysctl}; broker i~PostgreSQL wiążą gniazda z~adresem 192.168.0.50 przed jego podniesieniem\\
+\liniaWiersza
+gotowość kolektora
+  & \textit{ot-collector.service}, \textit{ot\_collector.py}
+  & \textit{Type=notify}~\cite{sd-notify}, gotowość po potwierdzeniu subskrypcji przez broker; przy zatrzymaniu najpierw zapis i~potwierdzenie odebranych wiadomości (do 5\,s)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Zmianę sprawdzono najpierw symulacją na kopii CIB:
+wypchnięcie przy działającej usłudze nie wywołuje akcji na zasobach, a~po awarii węzła
+i~ogrodzeniu kolejno startują \ac{drbd}, system plików, baza, broker, kolektor i~na końcu
+adres \ac{vip}. Wdrożenie 18.10.2026 w~godzinach 15:36--15:38 miało trzy kroki. Przy grupie
+\textit{g\_ot} w~trybie niezarządzanym zainstalowano na obu węzłach nowe pliki kolektora
+i~ustawienie jądra oraz zrestartowano kolektor na węźle aktywnym. Następnie przywrócono
+zarządzanie grupą, a~skrypt \textit{pcs-vip-po-ot.sh} wypchnął zmianę ograniczeń. Żaden krok nie
+wywołał akcji na zasobach. Odczyt konfiguracji klastra z~20.10.2026 potwierdził te
+same ograniczenia kolejności i~kolokacji. Wyniki przełączeń po zmianie podaje
+rozdział~\ref{chap:testy-awarii}.
+
+\subsection{Monitoring i~powiadomienia}
+\label{sec:06-monitoring}
+\label{sec:06-zbieracz}
+
+Serwer Zabbix~7.4.15~\cite{zabbix-manual} działa w~maszynie wirtualnej \textit{OL-10.2}
+(Oracle Linux~10) na stacji administratora,
+pod adresem \textit{192.168.0.30}. Grupy, szablon, hosty, pozycje, wyzwalacze, usługi, pulpit
+i~powiadomienia utworzono skryptami z~katalogu \textit{cluster/zabbix/}, które wywołują \ac{api}
+Zabbixa (JSON-RPC) i~logują się tokenem przechowywanym na serwerze. Ponowne uruchomienie
+skryptu odtwarza ten sam stan bez dublowania obiektów.
+
+Standardowe szablony Zabbixa nie obejmują stanu Pacemakera, Corosync ani \ac{drbd}. Na każdym
+węźle działa zbieracz \textit{cluster-state-dump}, usługa systemd z~prawami administratora,
+która co 15\,s odczytuje m.in. \textit{/proc/drbd}, \textit{crm\_mon}, \textit{corosync-quorumtool},
+\textit{corosync-cfgtool}, \textit{stonith\_admin}, \textit{ovs-appctl rstp/show} i~\textit{nft}, a~wynik
+zapisuje jako pary klucz--wartość w~\textit{/run/cluster-state/metrics}. Agent Zabbix czyta ten
+plik bez uprawnień administratora parametrem \textit{cluster.metric[...]}. Wywołań przez
+\textit{sudo} nie użyto: \textit{sudo-rs} w~Ubuntu~26.04 zapisuje do dziennika każde
+wywołanie, a~odczyt co 15\,s zaśmiecałby dziennik węzła. Z~tego samego powodu zbieracz działa
+jako pętla w~jednej usłudze. Zadanie timera systemd dodawałoby do dziennika dwa wpisy przy
+każdym uruchomieniu.
+
+Szablon węzła „STONITH cluster node” ma 49 pozycji i~22 wyzwalacze.
+Wyzwalacze dotyczą m.in. stanu \textit{StandAlone} \ac{drbd}, utraty kworum, zerwania łącza Corosync,
+wyłączonego \ac{stonith}, nowego ogrodzenia i~przestarzałych danych zbieracza. Adres \ac{vip},
+urządzenie \ac{stonith}, arbitra, przełącznik
+i~router serwer sprawdza bezpośrednio, a~usługę \ac{ot} od strony klienta: porty 1883 i~5432
+na adresie \ac{vip} oraz zapytania SQL przez sterownik \ac{odbc} do widoków historiana.
+
+Powiadomienia e-mail, którymi zrealizowano trzecie założenie pracy
+(rozdział~\ref{chap:projekt}), konfiguruje skrypt \textit{notifications.py}. Wiadomości wychodzą
+przez serwer \ac{smtp} \textit{smtp.gmail.com},
+a~hasło aplikacji do konta pocztowego leży wyłącznie na serwerze Zabbix. Każda wiadomość
+o~problemie zawiera sekcję „Co zrobić” z~instrukcją generowaną przez \textit{runbook.py}, a~na
+czas prac i~testów skrypt \textit{maintenance.py} otwiera okno serwisowe, w~którym Zabbix
+rejestruje problemy, ale nie wysyła wiadomości. Działanie kanału sprawdza wywołanie
+\textit{notifications.py -{}-test}. Tworzy ono i~rozwiązuje problem testowy, a~pierwszy taki test
+wykonano 3.10.2026.
+
+\subsection{Zabezpieczenia i~aktualizacje}
+\label{sec:06-zabezpieczenia}
+\label{sec:06-aktualizacje}
+
+Najpoważniejsze ustalenie audytu bezpieczeństwa z~4.10.2026, prowadzonego wyłącznie odczytem,
+dotyczyło aktualizacji automatycznych. Dzień wcześniej aktualizacja biblioteki \textit{libc6} uruchomiła narzędzie \textit{needrestart},
+które zrestartowało na node2 m.in. Corosync, Pacemaker i~klienta QDevice; \ac{drbd} rozłączył
+się i~po starcie musiał się zsynchronizować. Node2 był wtedy na szczęście zapasowy. Na węźle
+aktywnym byłoby to przełączenie o~przypadkowej porze. Drugim ustaleniem był brak zapory na
+węzłach, przez co z~całej sieci LAN dostępne były \textit{pcsd}, SSH, a~na pojedynczych węzłach
+także Cockpit i~serwer TFTP.
+
+Zaporę wdrożono 4.10.2026 jako własną tabelę \textit{inet klaster} w~nftables~\cite{nftables-wiki}
+z~domyślnym odrzucaniem. Przepuszcza ona tylko Corosync, replikację \ac{drbd}, \textit{pcsd},
+SSH, ICMP, agenta Zabbix (wyłącznie od serwera) i~porty usługi \ac{ot} na adresie \ac{vip}.
+Włączano ją z~jednorazowym timerem systemd, który po 3\,min usuwał tabelę i~był zatrzymywany
+dopiero po sprawdzeniu łączy Corosync oraz stanu \ac{drbd} i~klastra. Cockpit i~serwer TFTP
+wyłączono. Wyjątki \textit{needrestart} wyłączają automatyczny restart Corosync, Pacemakera,
+\textit{pcsd} i~Open vSwitch. Pakiety klastra wyłączono z~aktualizacji automatycznych,
+a~pozostałe aktualizacje bezpieczeństwa instalują się o~różnych godzinach (node1 o~3:30, node2
+o~5:30).
+
+Pakiety klastra i~jądro aktualizuje skrypt \textit{rolling-restart.sh}. Najpierw sprawdza kworum,
+obecność partnera, pełną synchronizację \ac{drbd}, włączony \ac{stonith}, brak trybu
+konserwacji i~nieudanych akcji, a~przy niespełnionym warunku przerywa przed jakąkolwiek
+zmianą. Następnie przełącza węzeł w~stan \textit{standby}, czeka na przeniesienie usługi,
+opcjonalnie instaluje aktualizacje i~restartuje węzeł, a~po starcie przywraca go do klastra
+i~czeka na koniec resynchronizacji \ac{drbd}. Tak 4.10.2026 zaktualizowano oba węzły do jądra
+7.0.0-38. Przełączenia usługi trwały 1,23\,s i~2,07\,s; pomiar pochodzi sprzed poprawki
+kolejności zasobów usługi \ac{ot}, gdy ping adresu \ac{vip} mierzył dostępność samego adresu.
+
+\subsection{Pułapki eksploatacyjne}
+\label{sec:06-pulapki}
+
+Pułapki, których nie usuwa zmiana konfiguracji, wymieniono w~tabeli~\ref{tab:06-pulapki}
+razem ze sposobem postępowania.
+
+{\footnotesize
+\begin{longtable}{@{}P{3.4cm} P{5.2cm} P{5.4cm}@{}}
+\caption[Pułapki eksploatacyjne]{Pułapki eksploatacyjne stwierdzone w~trakcie wdrożenia
+(opracowanie własne)}\label{tab:06-pulapki}\\
+\toprule
+\textbf{Pułapka} & \textbf{Objaw i~przyczyna} & \textbf{Postępowanie}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Pułapka} & \textbf{Objaw i~przyczyna} & \textbf{Postępowanie}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+\textit{netplan apply} na węźle z~VIP
+  & adres VIP znika z~mostu \textit{br0}, ponieważ \textit{systemd-networkd} usuwa adresy spoza swojej konfiguracji
+  & zmiany sieci przy usłudze na drugim węźle albo przez \textit{netplan generate -{}-root-dir} i~\textit{networkctl reload}\\
+\liniaWiersza
+\textit{pcs status} a~stan DRBD
+  & stan \textit{StandAlone} niewidoczny, gdyż Pacemaker pokazuje tylko role zasobu
+  & sprawdzać \textit{/proc/drbd}; wyzwalacz Zabbixa dla \textit{StandAlone}\\
+\liniaWiersza
+\textit{stonith\_admin -{}-history}
+  & bez \textit{-{}-verbose} jedno zdarzenie na węzeł; \textit{-{}-cleanup} kasuje całą historię celu
+  & odczyt z~\textit{-{}-verbose}\\
+\liniaWiersza
+\textit{set -o pipefail} i~\textit{polecenie | grep -q}
+  & fałszywe wyniki kontroli: \textit{grep} kończy się po pierwszym dopasowaniu, polecenie dostaje SIGPIPE
+  & wyjście polecenia najpierw do zmiennej, potem \textit{grep}\\
+\liniaWiersza
+\textit{apt list -{}-upgradable} w~skryptach
+  & błędne odczytanie listy pakietów przy polskiej lokalizacji
+  & uruchamiać z~\textit{LC\_ALL=C}\\
+\liniaWiersza
+zmiana konfiguracji usługi OT
+  & nieudany start przenosi cały stos na drugi węzeł
+  & \textit{pcs resource unmanage g\_ot} na czas zmiany\\
+\end{longtable}
+}

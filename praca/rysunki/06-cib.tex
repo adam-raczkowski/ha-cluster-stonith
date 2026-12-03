@@ -1,0 +1,25 @@
+\begin{tikzpicture}[
+  pl/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+             font=\scriptsize, text width=2.3cm, minimum height=1.15cm, inner sep=3pt,
+             bezdziel},
+  ]
+  \node[pl, fill=cBgNode] (cib)  at (0,0)   {\textbf{CIB klastra}\\(bieżąca konfiguracja\\na obu węzłach)};
+  \node[pl]               (orig) at (4.0,0) {\kod{original.xml}\\kopia bieżącej\\konfiguracji};
+  \node[pl]               (new)  at (7.6,0) {\kod{new.xml}\\kopia robocza};
+  \node[pl, fill=cBg, text width=3.0cm] (zm) at (7.6,2.1)
+    {zmiany tylko w~kopii roboczej:\\\kod{pcs -f new.xml ...}};
+  \node[pl, text width=2.9cm] (kon) at (11.6,0)
+    {\textbf{kontrole}\\\kod{crm_diff}; w~skryptach OT\\także \kod{crm_verify},\\\kod{crm_simulate}\\(także awaria węzła)};
+  \node[pl, fill=cDirect!12, text width=2.9cm] (dec) at (11.6,-2.3)
+    {potwierdzenie „tak”\\(\kod{--dry-run}: koniec\\bez zmian)};
+  \draw[->, thick] (cib) -- node[opis, above, text width=1.35cm] {\kod{pcs cluster cib}} (orig);
+  \draw[->, thick] (orig) -- node[opis, above] {\kod{cp}} (new);
+  \draw[->, thick] (zm) -- (new);
+  \draw[->, thick] (new) -- (kon);
+  \draw[->, thick] (kon) -- (dec);
+  \draw[->, very thick, cDirect] (dec.west) -|
+    node[opis, pos=0.25, below, text width=6.6cm, text=black!85]
+      {\kod{pcs cluster cib-push new.xml diff-against=original.xml}:\\
+       do klastra trafia tylko różnica, jako jedna aktualizacja CIB}
+    (cib.south);
+\end{tikzpicture}

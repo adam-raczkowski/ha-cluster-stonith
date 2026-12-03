@@ -1,0 +1,61 @@
+S1# show logging
+Syslog logging: enabled (0 messages dropped, 0 messages rate-limited, 0 flushes, 0 overruns, xml disabled, filtering disabled)
+
+No Active Message Discriminator.
+
+No Inactive Message Discriminator.
+
+    Console logging: level debugging, 176 messages logged, xml disabled,
+                     filtering disabled
+    Monitor logging: level debugging, 0 messages logged, xml disabled,
+                     filtering disabled
+    Buffer logging:  level debugging, 176 messages logged, xml disabled,
+                    filtering disabled
+    Exception Logging: size (4096 bytes)
+    Count and timestamp logging messages: disabled
+    File logging: disabled
+    Persistent logging: disabled
+
+No active filter modules.
+
+    Trap logging: level informational, 179 message lines logged
+        Logging Source-Interface:       VRF Name:
+
+Log Buffer (4096 bytes):
+O-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 22:28:38.132: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 22:28:41.073: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 22:28:42.073: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 22:54:52.273: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 22:54:53.273: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 22:56:21.415: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 22:56:23.873: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 22:56:26.815: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 22:56:27.815: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 22:56:38.073: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 22:56:39.074: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 22:56:41.915: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 22:56:42.915: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 23:05:57.873: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 23:05:58.873: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 23:06:09.114: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 23:06:10.114: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 23:07:17.172: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 23:07:20.773: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 23:07:23.714: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 23:07:24.714: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 23:07:35.173: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 23:07:36.173: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to down
+*Oct 19 23:07:39.114: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 23:07:40.114: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/4, changed state to up
+*Oct 19 23:10:56.572: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 23:10:57.572: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 23:13:21.614: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 23:13:23.873: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 23:13:26.814: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 23:13:27.814: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 23:13:38.273: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 23:13:39.273: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to down
+*Oct 19 23:13:42.214: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/3, changed state to up
+*Oct 19 23:13:43.214: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet1/0/3, changed state to up
+*Oct 20 20:57:26.712: %SSH-3-NO_MATCH: No matching kex algorithm found: client mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group-exchange-sha256,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256,ext-info-c,kex-strict-c-v00@openssh.com server diffie-hellman-group-exchange-sha1,diffie-hellman-group14-sha1

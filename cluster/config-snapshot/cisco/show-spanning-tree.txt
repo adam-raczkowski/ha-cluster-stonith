@@ -1,0 +1,96 @@
+S1# show spanning-tree
+
+VLAN0001
+  Spanning tree enabled protocol rstp
+  Root ID    Priority    32769
+             Address     d009.c8ef.d780
+             This bridge is the root
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+
+  Bridge ID  Priority    32769  (priority 32768 sys-id-ext 1)
+             Address     d009.c8ef.d780
+             Hello Time   2 sec  Max Age 20 sec  Forward Delay 15 sec
+             Aging Time  300 sec
+
+Interface           Role Sts Cost      Prio.Nbr Type
+------------------- ---- --- --------- -------- --------------------------------
+Gi1/0/1             Desg FWD 4         128.1    P2p
+Gi1/0/3             Desg FWD 4         128.3    P2p
+Gi1/0/4             Desg FWD 4         128.4    P2p
+Gi1/0/5             Desg FWD 4         128.5    P2p
+Gi1/0/6             Desg FWD 19        128.6    P2p
+Gi1/0/8             Desg FWD 4         128.8    P2p
+
+
+S1# show spanning-tree detail
+
+ VLAN0001 is executing the rstp compatible Spanning Tree protocol
+  Bridge Identifier has priority 32768, sysid 1, address d009.c8ef.d780
+  Configured hello time 2, max age 20, forward delay 15, transmit hold-count 6
+  We are the root of the spanning tree
+  Topology change flag not set, detected flag not set
+  Number of topology changes 48 last change occurred 21:45:55 ago
+          from GigabitEthernet1/0/3
+  Times:  hold 1, topology change 35, notification 2
+          hello 2, max age 20, forward delay 15
+  Timers: hello 0, topology change 0, notification 0, aging 300
+
+ Port 1 (GigabitEthernet1/0/1) of VLAN0001 is designated forwarding
+   Port path cost 4, Port priority 128, Port Identifier 128.1.
+   Designated root has priority 32769, address d009.c8ef.d780
+   Designated bridge has priority 32769, address d009.c8ef.d780
+   Designated port id is 128.1, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 701533, received 0
+
+ Port 3 (GigabitEthernet1/0/3) of VLAN0001 is designated forwarding
+   Port path cost 4, Port priority 128, Port Identifier 128.3.
+   Designated root has priority 32769, address d009.c8ef.d780
+   Designated bridge has priority 32769, address d009.c8ef.d780
+   Designated port id is 128.3, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 39127, received 5
+
+ Port 4 (GigabitEthernet1/0/4) of VLAN0001 is designated forwarding
+   Port path cost 4, Port priority 128, Port Identifier 128.4.
+   Designated root has priority 32769, address d009.c8ef.d780
+   Designated bridge has priority 32769, address d009.c8ef.d780
+   Designated port id is 128.4, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 39309, received 11
+
+ Port 5 (GigabitEthernet1/0/5) of VLAN0001 is designated forwarding
+   Port path cost 4, Port priority 128, Port Identifier 128.5.
+   Designated root has priority 32769, address d009.c8ef.d780
+   Designated bridge has priority 32769, address d009.c8ef.d780
+   Designated port id is 128.5, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 701533, received 0
+
+ Port 6 (GigabitEthernet1/0/6) of VLAN0001 is designated forwarding
+   Port path cost 19, Port priority 128, Port Identifier 128.6.
+   Designated root has priority 32769, address d009.c8ef.d780
+   Designated bridge has priority 32769, address d009.c8ef.d780
+   Designated port id is 128.6, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 259748, received 0
+
+ Port 8 (GigabitEthernet1/0/8) of VLAN0001 is designated forwarding
+   Port path cost 4, Port priority 128, Port Identifier 128.8.
+   Designated root has priority 32769, address d009.c8ef.d780
+   Designated bridge has priority 32769, address d009.c8ef.d780
+   Designated port id is 128.8, designated path cost 0
+   Timers: message age 0, forward delay 0, hold 0
+   Number of transitions to forwarding state: 1
+   Link type is point-to-point by default
+   BPDU: sent 255279, received 0

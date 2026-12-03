@@ -1,0 +1,67 @@
+### /etc/netplan/00-direct.yaml
+# Kabel bezpośredni 2,5G node1<->node2 (etap 1 i 2 sieci klastra).
+#  - enp1s0 bez znacznika VLAN: replikacja DRBD i łącze Corosync 1 (MTU 9000),
+#  - enp1s0.100 (VLAN 100): zapasowy uplink przez sąsiada, port mostka OVS br0 z RSTP.
+#    W normalnym stanie RSTP blokuje go po jednej stronie (brak pętli z przełącznikiem).
+network:
+  version: 2
+  ethernets:
+    enp1s0:
+      match:
+        macaddress: "58:04:4f:a5:68:32"
+      set-name: enp1s0
+      mtu: 9000
+      addresses: [10.10.10.1/30]
+      dhcp4: false
+      dhcp6: false
+      link-local: []
+  vlans:
+    enp1s0.100:
+      id: 100
+      link: enp1s0
+      mtu: 1500
+### /etc/netplan/00-installer-config.yaml
+# This is the network config written by 'subiquity'
+network:
+  ethernets:
+    eno1:
+      dhcp4: true
+      match:
+        macaddress: 18:03:73:ba:16:17
+      set-name: eno1
+  version: 2
+### /etc/netplan/01-br0.yaml
+# br0 = most Open vSwitch z RSTP (etap 2 sieci klastra).
+# Porty: eno1 — uplink do przełącznika Cisco (korzeń RSTP).
+#        enp1s0.100 — zapasowy uplink przez node2 (VLAN 100 na kablu 2,5G); RSTP blokuje go po jednej stronie.
+# Adres statyczny 192.168.0.10 (dawniej DHCP z ER605 na eno1).
+# rstp-priority 61440: węzeł nigdy nie zostaje korzeniem (Cisco ma 32769).
+# hwaddr: MAC karty eno1 — router ER605 zna ten MAC i ignoruje gratuitous ARP.
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eno1:
+      dhcp4: false
+      dhcp6: false
+  bridges:
+    br0:
+      interfaces: [eno1, enp1s0.100]
+      addresses: [192.168.0.10/24]
+      routes:
+        - to: default
+          via: 192.168.0.1
+      nameservers:
+        addresses: [192.168.0.1]
+      openvswitch:
+        rstp: true
+        other-config:
+          rstp-priority: "61440"
+          hwaddr: "18:03:73:ba:16:17"
+### /etc/netplan/99-iphone.yaml
+network:
+  version: 2
+  ethernets:
+    enx1635b77b6d73:
+      dhcp4: true
+      optional: true

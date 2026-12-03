@@ -1,0 +1,25 @@
+# Kabel bezpośredni 2,5G node1<->node2 (etap 1 i 2 sieci klastra).
+#  - enp1s0 bez znacznika VLAN: replikacja DRBD i łącze Corosync 1 (MTU 9000),
+#  - enp1s0.100 (VLAN 100): zapasowy uplink przez sąsiada, port mostka OVS br0 z RSTP.
+#    W normalnym stanie RSTP blokuje go po jednej stronie (brak pętli z przełącznikiem).
+# ignore-carrier: adres zostaje na enp1s0 także bez linku. Bez tego systemd-networkd zdejmuje
+# go przy utracie linku (restart sąsiada, wyjęty kabel), a DRBD 8.4 przy próbie połączenia
+# dostaje „bind before connect failed, err = -99” i przechodzi w StandAlone (4.10.2026).
+network:
+  version: 2
+  ethernets:
+    enp1s0:
+      match:
+        macaddress: "58:04:4f:a5:68:32"
+      set-name: enp1s0
+      mtu: 9000
+      addresses: [10.10.10.1/30]
+      dhcp4: false
+      dhcp6: false
+      link-local: []
+      ignore-carrier: true
+  vlans:
+    enp1s0.100:
+      id: 100
+      link: enp1s0
+      mtu: 1500

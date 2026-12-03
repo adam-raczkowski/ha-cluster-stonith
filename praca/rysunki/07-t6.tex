@@ -1,0 +1,22 @@
+\begin{tikzpicture}[x=0.055cm, y=1cm]
+  \draw[->] (0,0) -- (266,0) node[opis, right] {s};
+  \foreach \t in {0,60,120,180,240} {\draw (\t,0) -- (\t,-0.1) node[opis, below] {\t};}
+  \fill[cAlarm!22] (0,0.3) rectangle (137,0.95);
+  \fill[cGray!30] (137,0.3) rectangle (239,0.95);
+  \fill[cRelay!55] (239,0.3) rectangle (250.6,0.95);
+  \fill[cDirect] (250.6,0.3) rectangle (251.2,0.95);
+  \draw[thick] (0,0.3) rectangle (251.2,0.95);
+  \draw (137,0.3) -- (137,0.95);
+  \node[opis] at (68.5,0.625) {urządzenie bez zasilania: próby ogrodzenia\\co ok.~4\,s kończą się błędem};
+  \node[opis] at (188,0.625) {urządzenie działa, ale nic nie\\uruchamia nowego przejścia};
+  \draw[cAlarm, thick] (0,0.95) -- (0,1.4)
+    node[opis, anchor=south west, xshift=-2pt, text=cAlarm] {0\,s: awaria node1};
+  \draw[cAlarm, thick] (83,0.95) -- (83,1.4)
+    node[opis, above, text=cAlarm] {83\,s: 10 nieudanych prób,\\przejście przerwane};
+  \draw[cRelay, thick] (239,0.95) -- (239,1.4)
+    node[opis, anchor=south east, xshift=4pt, text=cRelay] {239\,s: wygasa błąd \texttt{fence\_node1},\\nowe przejście i~ogrodzenie (11,6\,s)};
+  \draw[cDirect!70!black, thick] (137,0.3) -- (137,-0.55)
+    node[opis, below] {137\,s: urządzenie znów działa};
+  \draw[cDirect!70!black, thick] (251.2,0.3) -- (251.2,-0.55)
+    node[opis, anchor=north east, xshift=3pt] {251,2\,s: VIP na node2};
+\end{tikzpicture}

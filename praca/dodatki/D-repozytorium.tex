@@ -1,0 +1,68 @@
+\chapter{Zawartość repozytorium}
+\label{app:repozytorium}
+
+Kod, konfiguracja, dokumentacja techniczna i~surowe wyniki pomiarów są w~repozytorium Git
+w~serwisie GitHub pod adresem \kod{github.com/adam-raczkowski/HA-cluster} (gałąź główna
+\kod{main}). Repozytorium jest prywatne.
+Katalogi najwyższego poziomu opisano w~tabeli~\ref{tab:D-struktura}.
+
+\begin{table}[H]
+\centering
+\caption{Katalogi najwyższego poziomu repozytorium (opracowanie własne)}
+\label{tab:D-struktura}
+\small
+\begin{tabularx}{\linewidth}{@{}P{4.2cm}L@{}}
+\toprule
+Katalog & Zawartość \\
+\midrule
+\kod{src/}, \kod{lib/}, \kod{include/}, \kod{test/} & \emph{firmware} urządzenia \ac{stonith}
+  dla PlatformIO z~testami Unity; plik z~tokenem \ac{api} (\kod{include/secrets.h}) jest poza
+  repozytorium, w~repozytorium jest tylko jego szablon \\
+\liniaWiersza
+\kod{agent/} & agent ogradzający \kod{fence_esp32} dla Pacemakera (Python, biblioteka
+  standardowa) z~testami \\
+\liniaWiersza
+\kod{panel/} & panel administratora \kod{stonith-panel} (PySide6) z~testami i~pakietem dla
+  systemu Arch Linux \\
+\liniaWiersza
+\kod{cluster/} & skrypty instalacji i~konfiguracji klastra, poprawki agentów zasobów, sieć,
+  usługa \ac{ot}, monitoring Zabbix, testy wydajnościowe z~surowymi wynikami i~kopia plików
+  konfiguracyjnych \\
+\liniaWiersza
+\kod{tools/} & sondy pomiarowe, symulator i~sonda usługi \ac{ot}, symulator \ac{api}
+  urządzenia, narzędzia do zrzutów i~wykresów Zabbixa, generatory schematów urządzenia \\
+\liniaWiersza
+\kod{docs/} & dokumentacja techniczna w~LaTeX, plany i~raporty testów, schematy urządzenia,
+  zestawienie kosztów sprzętu, zdjęcia i~zrzuty ekranu Zabbixa \\
+\liniaWiersza
+\kod{praca/} & tekst pracy w~LaTeX na szablonie WIT \\
+\liniaWiersza
+\kod{README.md} & najpełniejszy opis techniczny projektu: decyzje, \ac{api} urządzenia, agent,
+  konfiguracja klastra, sieć, monitoring, ograniczenia \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Surowe wyniki pomiarów, z~których pochodzą liczby podane
+w~rozdziale~\ref{chap:testy}, są w~katalogu
+\kod{cluster/perf/wyniki/}: \kod{testy-20261004} (dziennik sondy przerw z~testów T1--T8
+i~testu stabilności 8\,h), \kod{perf-20261018} (testy bazowe fio i~iperf3),
+\kod{ot-kampania-20261018} (kampania przełączania z~usługą \ac{ot}, zestawienie przebiegów
+w~pliku \kod{przebiegi.csv}) oraz \kod{t10-20261020} (test T10). Opis plików i~wnioski
+zawierają pliki \kod{README.md} tych katalogów, a~dla testów bazowych plik
+\kod{cluster/perf/README.md}. Dzienniki symulatora usługi \ac{ot} (\kod{*.log}), potrzebne do
+ponownego przeliczenia bilansów sond, pozostały ze względu na rozmiar na stacji administratora.
+
+Kopie plików konfiguracyjnych klastra (\ac{cib}, \kod{corosync.conf}, zasób \ac{drbd}, netplan,
+Open vSwitch, zapora) oraz przełącznika Cisco i~arbitra QDevice są w~katalogu
+\kod{cluster/config-snapshot/}. Instrukcje postępowania przy alarmach Zabbixa zawiera skrypt
+\kod{cluster/zabbix/runbook.py}, który wpisuje je do opisów wyzwalaczy i~generuje z~nich plik
+\kod{cluster/zabbix/RUNBOOK.md}.
+
+Testy automatyczne, razem 410 w~siedmiu zestawach (\emph{firmware} 26, agent 32, w~tym jeden
+pomijany bez zmiennej \kod{FENCE_AGENTS_RNG}, panel 288, zbieracz stanu klastra 25, narzędzia
+pomiarowe 22, kolektor historiana \ac{ot} 14, podsumowanie testów fio 3), uruchamia się
+z~katalogu głównego repozytorium bez dostępu do klastra i~urządzenia: \emph{firmware}
+poleceniem \kod{pio test -e native}, które wykonuje testy Unity na komputerze
+PC~\cite{platformio-unit-testing}, a~pozostałe zestawy poleceniem
+\kod{python3 -m unittest discover -s <katalog>/tests}~\cite{python-unittest}.

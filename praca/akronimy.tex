@@ -1,0 +1,64 @@
+\RequirePackage{acro}
+\acsetup{format/long = \itshape}
+
+\DeclareAcronym{ha}{short = HA, long = {High Availability, wysoka dostępność}}
+\DeclareAcronym{stonith}{short = STONITH, long = {Shoot The Other Node In The Head}}
+\DeclareAcronym{drbd}{short = DRBD, long = {Distributed Replicated Block Device}}
+\DeclareAcronym{vip}{short = VIP, long = {Virtual IP, wirtualny adres IP usługi}}
+\DeclareAcronym{rpo}{short = RPO, long = {Recovery Point Objective}}
+\DeclareAcronym{rto}{short = RTO, long = {Recovery Time Objective}}
+\DeclareAcronym{sla}{short = SLA, long = {Service Level Agreement}}
+\DeclareAcronym{api}{short = API, long = {Application Programming Interface}}
+\DeclareAcronym{bmc}{short = BMC, long = {Baseboard Management Controller}}
+\DeclareAcronym{ipmi}{short = IPMI, long = {Intelligent Platform Management Interface}}
+\DeclareAcronym{pdu}{short = PDU, long = {Power Distribution Unit}}
+\DeclareAcronym{sbd}{short = SBD, long = {STONITH Block Device}}
+\DeclareAcronym{cib}{short = CIB, long = {Cluster Information Base}}
+\DeclareAcronym{rstp}{short = RSTP, long = {Rapid Spanning Tree Protocol}}
+\DeclareAcronym{ovs}{short = OVS, long = {Open vSwitch}}
+\DeclareAcronym{vlan}{short = VLAN, long = {Virtual Local Area Network}}
+\DeclareAcronym{mqtt}{short = MQTT, long = {Message Queuing Telemetry Transport}}
+\DeclareAcronym{ot}{short = OT, long = {Operational Technology}}
+\DeclareAcronym{hmi}{short = HMI, long = {Human-Machine Interface}}
+\DeclareAcronym{kvm}{short = KVM, long = {Kernel-based Virtual Machine}}
+\DeclareAcronym{gpio}{short = GPIO, long = {General Purpose Input/Output}}
+\DeclareAcronym{spi}{short = SPI, long = {Serial Peripheral Interface}}
+\DeclareAcronym{tls}{short = TLS, long = {Transport Layer Security}}
+\DeclareAcronym{iops}{short = IOPS, long = {Input/Output Operations Per Second}}
+\DeclareAcronym{PCIe}{short = PCIe, long = {Peripheral Component Interconnect Express}}
+
+\DeclareAcronym{plc}{short = PLC, long = {Programmable Logic Controller, sterownik programowalny}}
+\DeclareAcronym{acpi}{short = ACPI, long = {Advanced Configuration and Power Interface}}
+\DeclareAcronym{pch}{short = PCH, long = {Platform Controller Hub}}
+\DeclareAcronym{ups}{short = UPS, long = {Uninterruptible Power Supply, zasilacz bezprzerwowy}}
+\DeclareAcronym{hmac}{short = HMAC, long = {Hash-based Message Authentication Code}}
+\DeclareAcronym{radius}{short = RADIUS, long = {Remote Authentication Dial-In User Service}}
+\DeclareAcronym{qos}{short = QoS, long = {Quality of Service, poziom gwarancji dostarczenia wiadomości}}
+\DeclareAcronym{nas}{short = NAS, long = {Network Attached Storage, pamięć masowa dołączana do sieci}}
+\DeclareAcronym{amt}{short = AMT, long = {Active Management Technology}}
+\DeclareAcronym{ecc}{short = ECC, long = {Error-Correcting Code, kod korekcji błędów}}
+\DeclareAcronym{rtt}{short = RTT, long = {Round-Trip Time, czas obiegu pakietu}}
+\DeclareAcronym{ssd}{short = SSD, long = {Solid-State Drive, dysk półprzewodnikowy}}
+\DeclareAcronym{wal}{short = WAL, long = {Write-Ahead Log, dziennik zapisu z wyprzedzeniem}}
+\DeclareAcronym{lvm}{short = LVM, long = {Logical Volume Manager}}
+\DeclareAcronym{bpdu}{short = BPDU, long = {Bridge Protocol Data Unit}}
+\DeclareAcronym{odbc}{short = ODBC, long = {Open Database Connectivity}}
+\DeclareAcronym{smtp}{short = SMTP, long = {Simple Mail Transfer Protocol}}
+\DeclareAcronym{http}{short = HTTP, long = {Hypertext Transfer Protocol}}
+\DeclareAcronym{json}{short = JSON, long = {JavaScript Object Notation}}
+\DeclareAcronym{ssh}{short = SSH, long = {Secure Shell}}
+\DeclareAcronym{lan}{short = LAN, long = {Local Area Network, sieć lokalna}}
+\DeclareAcronym{mtu}{short = MTU, long = {Maximum Transmission Unit}}
+\DeclareAcronym{tcp}{short = TCP, long = {Transmission Control Protocol}}
+\DeclareAcronym{ntp}{short = NTP, long = {Network Time Protocol}}
+\DeclareAcronym{dhcp}{short = DHCP, long = {Dynamic Host Configuration Protocol}}
+\DeclareAcronym{mttf}{short = MTTF, long = {Mean Time To Failure, średni czas pracy do awarii}}
+\DeclareAcronym{mttr}{short = MTTR, long = {Mean Time To Repair, średni czas przywrócenia działania}}
+\DeclareAcronym{san}{short = SAN, long = {Storage Area Network, sieć pamięci masowej}}
+\DeclareAcronym{vrrp}{short = VRRP, long = {Virtual Router Redundancy Protocol}}
+\DeclareAcronym{dlm}{short = DLM, long = {Distributed Lock Manager, rozproszony menedżer blokad}}
+
+\newcommand{\ShowAcronyms}[1]{%
+  \printacronyms[sort=true, name={Lista skrótów}, template=#1]%
+  \clearpage
+}

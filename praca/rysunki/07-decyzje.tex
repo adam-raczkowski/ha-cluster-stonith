@@ -1,0 +1,36 @@
+\begin{tikzpicture}[
+  dec/.style={diamond, aspect=2.8, draw=black!75, thick, fill=cBg, align=center,
+              font=\scriptsize, text width=3.1cm, inner sep=0.5pt, bezdziel},
+  akc/.style={draw=black!75, thick, rounded corners=2pt, fill=white, align=left,
+              font=\scriptsize, text width=5.6cm, inner sep=4pt, bezdziel},
+  ok/.style={akc, draw=cDirect, fill=cDirect!12},
+  stop/.style={akc, draw=cAlarm, fill=cAlarm!8},
+  lab/.style={font=\scriptsize\bfseries},
+  ]
+  \node[urz, font=\scriptsize] (z) at (0,0) {zdarzenie: awaria albo polecenie administratora};
+  \node[dec] (d1) at (0,-2.0) {Czy partycja węzła ma kworum (2 z~3 głosów)?};
+  \node[dec] (d2) at (0,-4.9) {Czy partner zniknął z~członkostwa bez kontrolowanego wyjścia?};
+  \node[dec] (d3) at (0,-7.8) {Czy urządzenie STONITH potwierdziło wyłączenie partnera?};
+  \node[ok, align=center, text width=4.6cm] (k) at (0,-10.1)
+    {\textbf{przejęcie usługi}: promocja DRBD,\\system plików, usługa OT, adres VIP\\(\textbf{T4}, \textbf{T8} na węźle ocalałym, \textbf{T10a})};
+  \node[stop] (a1) at (7.0,-2.0)
+    {\textbf{zatrzymanie zasobów} (\texttt{no-quorum-policy=stop}); zapisy DRBD
+     wstrzymane do ogrodzenia przez partnera albo do powrotu łączności
+     (węzeł odcięty w~\textbf{T8}, node1 w~incydencie RSTP)};
+  \node[akc] (a2) at (7.0,-4.9)
+    {\textbf{bez ogradzania}, reakcja lokalna: zapasowe łącze Corosync
+     i~blokada promocji DRBD (\textbf{T2}), ruch przez sąsiada (\textbf{T3}),
+     praca bez arbitra lub bez przełącznika (\textbf{T5}, \textbf{T7}),
+     restart lub przeniesienie zasobu (\textbf{T9}), przełączenie
+     planowe i~kontrolowane zatrzymanie węzła (\textbf{T1}, \textbf{T10b})};
+  \node[stop] (a3) at (7.0,-7.8)
+    {\textbf{usługa nie startuje}; ogradzanie ponawiane przy kolejnych
+     przejściach klastra (\textbf{T6})};
+  \draw[->, thick] (z) -- (d1);
+  \draw[->, thick] (d1) -- node[lab, right] {tak} (d2);
+  \draw[->, thick] (d2) -- node[lab, right] {tak} (d3);
+  \draw[->, thick] (d3) -- node[lab, right] {tak} (k);
+  \draw[->, thick] (d1) -- node[lab, above] {nie} (a1);
+  \draw[->, thick] (d2) -- node[lab, above] {nie} (a2);
+  \draw[->, thick] (d3) -- node[lab, above] {nie} (a3);
+\end{tikzpicture}

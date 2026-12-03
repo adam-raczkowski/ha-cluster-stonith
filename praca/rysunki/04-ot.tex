@@ -1,0 +1,40 @@
+\begin{tikzpicture}[
+  b/.style={draw=black!70, thick, rounded corners=2pt, fill=white, align=center,
+            font=\scriptsize, inner sep=4pt},
+  ]
+  \node[b, text width=3.3cm] (sim) at (-5.4,1.3)
+    {\textbf{\kod{tools/ot_sim.py}}\\sterowniki \texttt{plc0001}\ldots\\połączenie, bufor,\\numer kolejny};
+  \node[b, text width=3.3cm] (probe) at (-5.4,-1.5)
+    {\textbf{\kod{tools/ot_probe.py}}\\dziennik $\leftrightarrow$ tabela:\\straty, powtórzenia, RTO};
+  \node[opis, anchor=south] (lst) at ([yshift=3mm]sim.north)
+    {\textbf{stacja administratora}\\192.168.0.4};
+  \node[b, fill=cVlan!10, text width=2.6cm] (mosq) at (0.8,1.3)
+    {\textbf{Mosquitto 2.0}\\(\texttt{ot\_mosquitto})\\trwałość:\\\kod{/mnt/drbd/mosquitto}};
+  \node[b, fill=cVlan!10, text width=2.5cm] (coll) at (5.4,1.3)
+    {\textbf{kolektor}\\(\texttt{ot\_collector})\\partie $\le$\,500 / 100\,ms};
+  \node[b, fill=cVlan!10, text width=5.9cm] (pg) at (3.1,-1.5)
+    {\textbf{PostgreSQL 18} (\texttt{ot\_pgsql}), baza \texttt{historian}\\
+     \kod{/mnt/drbd/postgresql}\\tabela \texttt{pomiary}, widoki \texttt{ot\_*}};
+  \node[opis, anchor=south] (lwz) at ($(mosq.north)!0.5!(coll.north) + (0,0.3)$)
+    {\textbf{węzeł aktywny} (VIP 192.168.0.50, DRBD Primary)};
+  \begin{scope}[on background layer]
+    \node[draw=cGray, rounded corners=3pt, fill=cBg, inner sep=5pt, fit=(sim)(probe)(lst)] {};
+    \node[draw=cLan, rounded corners=3pt, fill=cBgNode, inner sep=5pt,
+          fit=(mosq)(coll)(pg)(lwz)] {};
+  \end{scope}
+  \node[b, text width=3.3cm] (zbx) at (-5.4,-4.1)
+    {\textbf{Zabbix}\\VM 192.168.0.30\\porty, ODBC co 30\,s};
+  \node[b, fill=cDirect!14, text width=3.0cm] (sec) at (4.7,-4.1)
+    {\textbf{węzeł pasywny}\\DRBD Secondary};
+  \draw[->, thick, cLan] (sim.east) -- node[opis, above] {MQTT 1883 (VIP)\\QoS 0/1\\N połączeń}
+    (mosq.west);
+  \draw[->, thick] (mosq.east) -- node[opis, above] {\texttt{localhost}\\sesja trwała} (coll.west);
+  \draw[->, thick] (coll.south) -- node[opis, left] {\texttt{COMMIT},\\potem PUBACK}
+    (coll.south |- pg.north);
+  \draw[->, thick, cLan] (pg.west) -- node[opis, above] {SQL 5432 (VIP)} (probe.east);
+  \draw[->, dashed, cGray] (sim.south) -- node[opis, right] {dziennik\\potwierdzeń} (probe.north);
+  \draw[->, dashed, cGray] (zbx.east) -| node[opis, pos=0.3, below] {1883, 5432, ODBC}
+    ([xshift=-18mm]pg.south);
+  \draw[->, kDirect] ([xshift=16mm]pg.south) -- node[opis, right] {replikacja DRBD,\\protokół~C}
+    ([xshift=16mm]pg.south |- sec.north);
+\end{tikzpicture}

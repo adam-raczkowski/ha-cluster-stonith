@@ -1,0 +1,30 @@
+\begin{tikzpicture}[
+  faza/.style={draw=black!60},
+  ff/.style={font=\scriptsize, align=center, inner sep=1pt},
+  miara/.style={font=\scriptsize, align=center, text=black!85, inner sep=1pt},
+  ]
+  \draw[faza, fill=cGray!18]   (0,0)    rectangle (2.4,0.85);
+  \draw[faza, fill=cDirect!14] (2.4,0)  rectangle (4.4,0.85);
+  \draw[faza, fill=cAlarm!14]  (4.4,0)  rectangle (8.4,0.85);
+  \draw[faza, fill=cVlan!16]   (8.4,0)  rectangle (9.8,0.85);
+  \draw[faza, fill=cDirect!14] (9.8,0)  rectangle (12.4,0.85);
+  \draw[faza, fill=cGray!18]   (12.4,0) rectangle (14.6,0.85);
+  \node[ff] at (1.2,0.425)  {rozgrzewka\\(70\,s)};
+  \node[ff] at (3.4,0.425)  {praca\\ustalona};
+  \node[ff] at (6.4,0.425)  {przerwa usługi\\T1: ok.~7\,s; T4/T8: 24--29\,s};
+  \node[ff] at (9.1,0.425)  {opróż-\\nianie};
+  \node[ff] at (11.1,0.425) {oczekiwanie\\na powrót do normy};
+  \node[ff] at (13.5,0.425) {zatrzymanie\\i~bilans};
+  \draw[cAlarm, very thick] (4.4,-0.15) -- (4.4,1.25)
+    node[above, font=\scriptsize\bfseries, text=cAlarm, inner sep=1pt] {zdarzenie (T1, T4, T8, T9)};
+  \node[miara, anchor=south west] at (0,0.9) {start symulatora\\i~sondy portów};
+  \node[miara, anchor=south east] at (14.6,0.9) {\kod{vmstat} co 1\,s (1000 urządzeń),\\Zabbix jako tło};
+  \draw[|-|, thin] (4.4,-0.35) -- (8.4,-0.35);
+  \node[miara, anchor=north east] at (8.3,-0.45)
+    {przerwa portów 1883 i~5432 oraz pingu VIP\\(\kod{failover_probe.py}, co 0,2\,s);\\RTO zapisu w~bazie (\kod{ot_probe.py})};
+  \draw[|-|, thin] (8.4,-0.35) -- (9.8,-0.35);
+  \node[miara, anchor=north west] at (8.5,-0.45) {czas opróżniania\\zaległości};
+  \draw[|-|, thin] (0,-1.75) -- (14.6,-1.75);
+  \node[miara, anchor=north] at (7.3,-1.85)
+    {bilans całej serii po numerach kolejnych pomiarów (\kod{ot_probe.py}):\\RPO aplikacji, pomiary odrzucone przez urządzenia, powtórzenia, największe opóźnienie zapisu};
+\end{tikzpicture}

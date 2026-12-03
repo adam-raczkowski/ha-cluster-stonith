@@ -1,0 +1,19 @@
+# /etc/systemd/system/nftables-klaster.service (oba węzły)
+# Wczytuje zaporę węzła (tabela inet klaster) przed siecią, tak jak nftables.service,
+# ale bez „flush ruleset” — nie usuwa reguł libvirt ani innych tabel.
+[Unit]
+Description=Zapora węzła klastra (nftables, tabela inet klaster)
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+DefaultDependencies=no
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nftables-klaster.nft
+ExecReload=/usr/sbin/nft -f /etc/nftables-klaster.nft
+ExecStop=/usr/sbin/nft delete table inet klaster
+
+[Install]
+WantedBy=sysinit.target

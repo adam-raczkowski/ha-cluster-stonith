@@ -1,0 +1,23 @@
+\begin{tikzpicture}[
+  b/.style={urz, font=\footnotesize, text width=2.45cm, minimum height=1.15cm, inner sep=4pt},
+  bw/.style={b, fill=cBgNode},
+  ]
+  \node[b]  (app) at (0,0)       {\textbf{aplikacja}\\PostgreSQL: zapis WAL\\i~\texttt{fdatasync}};
+  \node[bw] (d1)  at (3.9,0)     {\textbf{DRBD na node1}\\(Primary)};
+  \node[b]  (k1)  at (7.8,1.15)  {\textbf{dysk node1}\\zapis i~opróżnienie\\bufora dysku};
+  \node[bw] (d2)  at (7.8,-1.3)  {\textbf{DRBD na node2}\\(Secondary)};
+  \node[b]  (k2)  at (11.7,-1.3) {\textbf{dysk node2}\\zapis i~opróżnienie\\bufora dysku};
+  \draw[->, thick] ([yshift=-2.5mm]app.east) -- node[opis, below] {1. zapis}
+    ([yshift=-2.5mm]d1.west);
+  \draw[->, thick] (d1.east) -- ++(0.45,0) |- node[opis, pos=0.75, above] {2a. lokalnie} (k1.west);
+  \draw[->, kDirect] (d1.east) -- ++(0.45,0) |- node[opis, pos=0.75, below] {2b. kabel 2,5\,GbE}
+    (d2.west);
+  \draw[->, thick] (d2) -- node[opis, above] {3. zapis} (k2);
+  \draw[->, dashed, thick, cDirect] (k2.south) -- ++(0,-0.55) -| node[opis, pos=0.25, below]
+    {4. potwierdzenie przez kabel, gdy dane są na dysku node2} (d1.south);
+  \draw[->, dashed, thick] ([yshift=2.5mm]d1.west) -- node[opis, above] {5. koniec zapisu}
+    ([yshift=2.5mm]app.east);
+  \node[font=\footnotesize, anchor=north west, align=left, text=black!85] at (-1.4,-3.15)
+    {czas zapisu $\approx \max\bigl(t_{\mathrm{dysk\,1}},\ \mathrm{RTT}+t_{\mathrm{dysk\,2}}\bigr)$\\
+     odczyt zawsze z~dysku lokalnego, bez udziału node2};
+\end{tikzpicture}

@@ -1,0 +1,173 @@
+Cluster Name: hacluster_cluster
+Corosync Nodes:
+ node1 node2
+Pacemaker Nodes:
+ node1 node2
+
+Resources:
+  Resource: DRBD_FS (class=ocf provider=heartbeat type=Filesystem)
+    Attributes: DRBD_FS-instance_attributes
+      device=/dev/drbd0
+      directory=/mnt/drbd
+      fstype=ext4
+    Operations:
+      monitor: DRBD_FS-monitor-interval-20s
+        interval=20s
+      start: DRBD_FS-start-interval-0s
+        interval=0s timeout=60s
+      stop: DRBD_FS-stop-interval-0s
+        interval=0s timeout=60s
+  Resource: ClusterVIP (class=ocf provider=heartbeat type=IPaddr2)
+    Attributes: ClusterVIP-instance_attributes
+      cidr_netmask=24
+      ip=192.168.0.50
+    Operations:
+      monitor: ClusterVIP-monitor-interval-20s
+        interval=20s
+      start: ClusterVIP-start-interval-0s
+        interval=0s timeout=20s
+      stop: ClusterVIP-stop-interval-0s
+        interval=0s timeout=20s
+  Group: g_ot
+    Resource: ot_pgsql (class=systemd type=postgresql@18-main)
+      Operations:
+        monitor: ot_pgsql-monitor-interval-15s
+          interval=15s timeout=30s
+        start: ot_pgsql-start-interval-0s
+          interval=0s timeout=120s
+        stop: ot_pgsql-stop-interval-0s
+          interval=0s timeout=120s
+    Resource: ot_mosquitto (class=systemd type=mosquitto)
+      Operations:
+        monitor: ot_mosquitto-monitor-interval-15s
+          interval=15s timeout=30s
+        start: ot_mosquitto-start-interval-0s
+          interval=0s timeout=60s
+        stop: ot_mosquitto-stop-interval-0s
+          interval=0s timeout=60s
+    Resource: ot_collector (class=systemd type=ot-collector)
+      Operations:
+        monitor: ot_collector-monitor-interval-15s
+          interval=15s timeout=30s
+        start: ot_collector-start-interval-0s
+          interval=0s timeout=30s
+        stop: ot_collector-stop-interval-0s
+          interval=0s timeout=45s
+  Clone: DRBD_r0-clone
+    Meta Attributes: DRBD_r0-clone-meta_attributes
+      clone-max=2
+      clone-node-max=1
+      notify=true
+      promotable=true
+      promoted-max=1
+      promoted-node-max=1
+    Resource: DRBD_r0 (class=ocf provider=linbit type=drbd)
+      Attributes: DRBD_r0-instance_attributes
+        drbd_resource=r0
+      Operations:
+        demote: DRBD_r0-demote-interval-0s
+          interval=0s timeout=90
+        monitor: DRBD_r0-monitor-interval-29s
+          interval=29s role=Promoted
+        monitor: DRBD_r0-monitor-interval-31s
+          interval=31s role=Unpromoted
+        notify: DRBD_r0-notify-interval-0s
+          interval=0s timeout=90
+        promote: DRBD_r0-promote-interval-0s
+          interval=0s timeout=90
+        reload: DRBD_r0-reload-interval-0s
+          interval=0s timeout=30
+        start: DRBD_r0-start-interval-0s
+          interval=0s timeout=240
+        stop: DRBD_r0-stop-interval-0s
+          interval=0s timeout=100
+  Clone: ping_lan-clone
+    Resource: ping_lan (class=ocf provider=pacemaker type=ping)
+      Attributes: ping_lan-instance_attributes
+        attempts=2
+        dampen=30s
+        host_list="192.168.0.1 192.168.0.3"
+        multiplier=1000
+        timeout=2
+      Operations:
+        monitor: ping_lan-monitor-interval-10s
+          interval=10s timeout=60s
+        reload-agent: ping_lan-reload-agent-interval-0s
+          interval=0s timeout=20s
+        start: ping_lan-start-interval-0s
+          interval=0s timeout=60s
+        stop: ping_lan-stop-interval-0s
+          interval=0s timeout=20s
+
+Stonith Devices:
+  Resource: fence_node1 (class=stonith type=fence_esp32)
+    Attributes: fence_node1-instance_attributes
+      ip=192.168.0.20
+      password_script="cat /etc/fence_esp32/token"
+      pcmk_host_map=node1:1
+      pcmk_off_timeout=45s
+      pcmk_reboot_action=off
+      ping_target=192.168.0.10,10.10.10.1
+      plug=1
+    Meta Attributes: fence_node1-meta_attributes
+      failure-timeout=2min
+    Operations:
+      monitor: fence_node1-monitor-interval-60s
+        interval=60s
+  Resource: fence_node2 (class=stonith type=fence_esp32)
+    Attributes: fence_node2-instance_attributes
+      ip=192.168.0.20
+      password_script="cat /etc/fence_esp32/token"
+      pcmk_host_map=node2:2
+      pcmk_off_timeout=45s
+      pcmk_reboot_action=off
+      ping_target=192.168.0.11,10.10.10.2
+      plug=2
+    Meta Attributes: fence_node2-meta_attributes
+      failure-timeout=2min
+    Operations:
+      monitor: fence_node2-monitor-interval-60s
+        interval=60s
+
+Location Constraints:
+  resource 'fence_node1' avoids node 'node1' with score INFINITY (id: location-fence_node1-node1--INFINITY)
+  resource 'fence_node2' avoids node 'node2' with score INFINITY (id: location-fence_node2-node2--INFINITY)
+  resource 'DRBD_r0-clone' (id: location-DRBD_r0-clone)
+    Rules:
+      Rule: boolean-op=and role=Promoted score-attribute=pingd (id: location-DRBD_r0-clone-rule)
+        Expression: defined pingd (id: location-DRBD_r0-clone-rule-expr)
+Colocation Constraints:
+  Started resource 'DRBD_FS' with Promoted resource 'DRBD_r0-clone' (id: colocation-DRBD_FS-DRBD_r0-clone-INFINITY)
+    score=INFINITY
+  resource 'g_ot' with resource 'DRBD_FS' (id: colocation-g_ot-DRBD_FS-INFINITY)
+    score=INFINITY
+  resource 'ClusterVIP' with resource 'g_ot' (id: colocation-ClusterVIP-g_ot-INFINITY)
+    score=INFINITY
+Order Constraints:
+  promote resource 'DRBD_r0-clone' then start resource 'DRBD_FS' (id: order-DRBD_r0-clone-DRBD_FS-mandatory)
+  start resource 'DRBD_FS' then start resource 'g_ot' (id: order-DRBD_FS-g_ot-mandatory)
+  start resource 'g_ot' then start resource 'ClusterVIP' (id: order-g_ot-ClusterVIP-mandatory)
+
+Resources Defaults:
+  Meta Attrs: rsc_defaults-meta_attributes
+    resource-stickiness=100 (id: rsc_defaults-meta_attributes-resource-stickiness)
+
+Cluster Properties: cib-bootstrap-options
+  cluster-infrastructure=corosync
+  cluster-name=hacluster_cluster
+  dc-version=3.0.1-3.0.1
+  have-watchdog=false
+  last-lrm-refresh=1792327690
+  maintenance-mode=false
+  stonith-action=off
+  stonith-enabled=true
+
+Quorum:
+  Device:
+    votes: 1
+    Model: net
+      algorithm: ffsplit
+      host: 192.168.0.12
+    Heuristics:
+      exec_ping: /bin/ping -q -c 2 -w 2 192.168.0.1
+      mode: sync

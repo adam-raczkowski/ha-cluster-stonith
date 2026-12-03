@@ -1,0 +1,29 @@
+\begin{tikzpicture}[
+  k/.style={draw=black!70, thick, rounded corners=2pt, align=center, font=\scriptsize,
+            inner sep=3pt, minimum width=2.05cm, minimum height=7mm},
+  kd/.style={k, fill=cDirect!14}, ko/.style={k, fill=cVlan!10}, kv/.style={k, fill=cLan!12},
+  node distance=4mm,
+  ]
+  \node[kd] (a1) at (0,0) {\texttt{DRBD}\\\texttt{promote}};
+  \node[kd, right=of a1] (a2) {\texttt{DRBD\_FS}};
+  \node[kv, right=of a2, very thick, draw=cAlarm] (a3) {\texttt{ClusterVIP}};
+  \node[ko, right=of a3] (a4) {\texttt{ot\_pgsql}};
+  \node[ko, right=of a4] (a5) {\texttt{ot\_mosquitto}};
+  \node[ko, right=of a5] (a6) {\texttt{ot\_collector}};
+  \foreach \x/\y in {a1/a2, a2/a3, a3/a4, a4/a5, a5/a6} \draw[->, thick] (\x) -- (\y);
+  \node[opis, anchor=south west, font=\scriptsize\bfseries] at ([yshift=2mm]a1.north west)
+    {do 18.10.2026 (A3-1: 369 utraconych pomiarów)};
+  \node[opis, text=cAlarm, below=2mm of a3] {urządzenia już\\mogą pisać};
+  \node[opis, text=cAlarm, below=2mm of a6] {kolektor dopiero\\się łączy};
+  \node[kd] (b1) at (0,-2.6) {\texttt{DRBD}\\\texttt{promote}};
+  \node[kd, right=of b1] (b2) {\texttt{DRBD\_FS}};
+  \node[ko, right=of b2] (b3) {\texttt{ot\_pgsql}};
+  \node[ko, right=of b3] (b4) {\texttt{ot\_mosquitto}};
+  \node[ko, right=of b4, very thick, draw=cDirect] (b5) {\texttt{ot\_collector}};
+  \node[kv, right=of b5, very thick, draw=cDirect] (b6) {\texttt{ClusterVIP}};
+  \foreach \x/\y in {b1/b2, b2/b3, b3/b4, b4/b5, b5/b6} \draw[->, thick] (\x) -- (\y);
+  \node[opis, anchor=south west, font=\scriptsize\bfseries] at ([yshift=2mm]b1.north west)
+    {od 18.10.2026 (powtórka A3: 3 $\times$ RPO~0)};
+  \node[opis, text=cDirect, below=2mm of b5] {gotowy (READY)\\po SUBACK};
+  \node[opis, text=cDirect, below=2mm of b6] {dopiero teraz\\urządzenia};
+\end{tikzpicture}

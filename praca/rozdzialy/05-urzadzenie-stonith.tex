@@ -1,0 +1,740 @@
+\chapter{Autorskie urządzenie STONITH}
+\label{chap:stonith}
+
+Węzły klastra, komputery Dell OptiPlex 990 i~9010, nie mają kontrolera zarządzającego
+\ac{bmc}, więc standardowy agent \textit{fence\_ipmilan} nie ma czym sterować. Zamiast kupować
+zarządzalną listwę zasilającą (\ac{pdu}), zbudowano na mikrokontrolerze ESP32 urządzenie
+ogradzające (\ac{stonith}). Naciska ono przycisk zasilania węzła tak, jak zrobiłby to człowiek.
+Urządzenie ma własne oprogramowanie układowe (ang.~\emph{firmware}) z~interfejsem \ac{http},
+a~menedżer zasobów Pacemaker steruje nim przez agenta \textit{fence\_esp32}. Wymagania
+wobec ogradzania sformułowano w~rozdziale~\ref{chap:wymagania} (tabela~\ref{tab:02-fencing}), a~klasy dostępnych
+rozwiązań porównano w~rozdziale~\ref{chap:przeglad}.
+
+\section{Budowa i~oprogramowanie urządzenia}
+\label{sec:05-sprzet}
+
+Całe ogradzanie sprowadza się do jednego impulsu: przekaźnik zwiera styki przycisku
+zasilania węzła na 8\,s. Większość konstrukcji i~oprogramowania służy temu, żeby impuls był
+dość długi do wymuszenia wyłączenia, nigdy nie trwał dłużej niż 10\,s i~nie pojawił się bez
+polecenia.
+
+\subsection{Zasada działania}
+\label{sec:05-zasada}
+
+Węzeł, który przestał odpowiadać, może być wyłączony, zawieszony albo tylko odcięty od sieci
+i~nadal zapisywać dane, a~partner nie odróżni tych przypadków, ponieważ awarię wykrywa wyłącznie po
+upływie limitu czasu~\cite{tanenbaum2006}. Pacemaker z~ustawieniem \textit{stonith-enabled=true}
+wstrzymuje przejmowanie zasobów do chwili, w~której agent ogradzający potwierdzi wyłączenie
+partnera~\cite{vanvugt2014,pacemaker-fencing}.
+
+Urządzenie ogradza węzeł, emulując jego przycisk zasilania. Styki przekaźnika dołączono do
+złącza przycisku zasilania (PWR\_SW) na płycie głównej, w~miejsce przycisku panelu przedniego.
+Krótkie naciśnięcie włącza wyłączony komputer, a~w~działającym trafia do systemu operacyjnego
+jako zdarzenie, które system obsługuje według własnej konfiguracji. Przytrzymanie przycisku
+przez co najmniej ok.~4\,s powoduje wymuszone wyłączenie (ang.~\emph{power button override}):
+chipset przełącza platformę w~stan wyłączenia bez udziału procesora i~systemu
+operacyjnego~\cite{acpi65}.
+Impuls \textit{off} trwa 8\,s, dwa razy dłużej niż próg wymuszonego wyłączenia, a~impuls \textit{on}
+0,4\,s, jak zwykłe naciśnięcie.
+
+W~łańcuchu ogradzania (rysunek~\ref{fig:05-lancuch}) Pacemaker na węźle ocalałym wywołuje
+agenta \textit{fence\_esp32}, agent wysyła żądanie do urządzenia, urządzenie ustawia stan wysoki na
+wyprowadzeniu \ac{gpio} przekaźnika właściwego węzła, a~zwarte styki wciskają przycisk
+zasilania. Urządzenie nie ma informacji zwrotnej o~zasilaniu węzła. Skutek weryfikuje agent,
+który po impulsie pinguje oba adresy węzła i~zgłasza sukces dopiero wtedy, gdy żaden nie
+odpowiada.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/05-lancuch}
+\caption{Łańcuch ogradzania od decyzji Pacemakera do przycisku zasilania węzła. Dolna linia
+przerywana oznacza weryfikację skutku pingiem, górna wynik zwracany Pacemakerowi (opracowanie
+własne)}
+\label{fig:05-lancuch}
+\end{figure}
+
+Skutek 8-sekundowego impulsu nie zależy od stanu węzła przed ogrodzeniem
+(tabela~\ref{tab:05-stany-wezla}). Najmniej oczywisty jest węzeł wyłączony programowo (stan S5)
+przy obecnym zasilaniu sieciowym: w~teście T10b wciśnięcie włączyło node1, a~po 8\,s
+przytrzymania płyta wyłączyła go ponownie. Ten przypadek zachodzi przy każdym powtórnym
+ogradzaniu węzła, który już nie działa, gdyż agent wysyła impuls zawsze. Próg wymuszonego
+wyłączenia i~zachowanie po powrocie zasilania (opcja AC Recovery w~BIOS-ie) są właściwościami
+płyty głównej; w~teście T10a node1 po ponownym wpięciu przewodu zasilającego uruchomił się sam
+i~klaster przyjął go jak zwykły powrót węzła.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Skutek impulsu \textit{off} (8\,s) w~zależności od stanu węzła przed ogrodzeniem
+(opracowanie własne na podstawie testów z~2.10, 4.10, 19.10 i~20.10.2026)}
+\label{tab:05-stany-wezla}
+\begin{tabularx}{\textwidth}{@{}P{3.6cm} L P{2.0cm} P{3.0cm}@{}}
+\toprule
+\textbf{Stan węzła} & \textbf{Przebieg impulsu} & \textbf{Stan końcowy} & \textbf{Potwierdzenie}\\
+\midrule
+działający system, \textit{HandlePowerKey=ignore} (od 4.10.2026)
+  & system ignoruje zdarzenie przycisku; po ok.~4\,s płyta wymusza wyłączenie
+  & wyłączony & ogradzanie izolowanego węzła (T8) w~kampanii z~19.10.2026\\
+\liniaWiersza
+działający system, \textit{HandlePowerKey=poweroff} (do 4.10.2026)
+  & wciśnięcie rozpoczyna łagodne zamykanie systemu, po ok.~4\,s płyta odcina zasilanie
+  & wyłączony & ogrodzenie z~2.10.2026, test T8 z~4.10.2026\\
+\liniaWiersza
+zawieszone jądro & system nie reaguje; po ok.~4\,s wymuszone wyłączenie
+  & wyłączony & test T4 (awaria jądra)\\
+\liniaWiersza
+wyłączony programowo (S5), zasilanie obecne
+  & wciśnięcie włącza komputer, przytrzymanie wymusza wyłączenie
+  & wyłączony & test T10b\\
+\liniaWiersza
+brak zasilania sieciowego & impuls bez skutku, płyta bez napięcia
+  & wyłączony & test T10a\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Każde wymaganie wobec mechanizmu ogradzania ma w~urządzeniu albo w~agencie co najmniej jedno rozwiązanie
+(tabela~\ref{tab:05-wymagania}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Realizacja wymagań wobec mechanizmu ogradzania (opracowanie własne)}
+\label{tab:05-wymagania}
+\begin{tabularx}{\textwidth}{@{}P{3.4cm} L P{1.6cm}@{}}
+\toprule
+\textbf{Wymaganie} & \textbf{Realizacja} & \textbf{Punkt}\\
+\midrule
+F1. Niezależność od stanu ogradzanego węzła
+  & przytrzymanie przycisku wymusza wyłączenie przez płytę główną, bez udziału systemu
+    operacyjnego; styki przekaźnika bezpotencjałowe
+  & \ref{sec:05-zasada}, \ref{sec:05-elementy}\\
+\liniaWiersza
+F2. Potwierdzenie skutku
+  & sukces dopiero wtedy, gdy oba adresy węzła (LAN i~kabel 2,5\,GbE) nie odpowiadają na ping
+  & \ref{sec:05-agent}\\
+\liniaWiersza
+F3. Brak fałszywych impulsów
+  & rezystory ściągające, bezpieczny start \emph{firmware}, brak ponawiania żądań bez sprawdzenia
+    stanu, impuls \textit{on} tylko dla węzła, który nie odpowiada
+  & \ref{sec:05-elementy}, \ref{sec:05-bezpieczenstwo}, \ref{sec:05-agent}\\
+\liniaWiersza
+F4. Ograniczony czas impulsu
+  & bezpiecznik 10\,s działający na fizycznym stanie wyprowadzenia, układ nadzorujący
+    (ang.~\emph{watchdog})
+  & \ref{sec:05-bezpieczenstwo}\\
+\liniaWiersza
+F5. Uwierzytelnienie
+  & token w~nagłówku \textit{X-Auth-Token}, porównanie w~stałym czasie, kontrola tokenu przy kompilacji
+  & \ref{sec:05-api}\\
+\liniaWiersza
+F6. Standardowy interfejs
+  & agent zgodny z~Fence Agent API, zasoby STONITH w~Pacemakerze
+  & \ref{sec:05-agent}, \ref{sec:05-zasoby}\\
+\liniaWiersza
+F7. Łączność przewodowa
+  & Ethernet przez układ W5500; Wi-Fi i~Bluetooth wyłączone w~\emph{firmware}
+  & \ref{sec:05-elementy}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Sprzęt i~połączenia}
+\label{sec:05-elementy}
+
+Urządzenie składa się z~płytki ESP32 DevKit V1, modułu Ethernet
+W5500 ze stabilizatorem, modułu dwóch przekaźników HW-279 oraz
+rezystorów, kondensatorów i~przewodów. ESP32 to dwurdzeniowy mikrokontroler z~rdzeniami Xtensa LX6 taktowanymi do
+240\,MHz, z~520\,KB pamięci SRAM oraz wbudowanym Wi-Fi i~Bluetooth~\cite{esp32-datasheet},
+a~\emph{firmware} zajmuje 13,1\,\% jego pamięci RAM i~52,9\,\% pamięci flash. Radia nie użyto.
+Kanał ogradzania ma pracować w~tej samej sieci przewodowej co klaster i~nie zależeć od punktu
+dostępowego, dlatego łączność zapewnia W5500, kontroler Ethernet 10/100\,Mb/s z~interfejsem
+\ac{spi}~\cite{w5500-datasheet}, którego sterownik ESP-IDF używa w~trybie surowych ramek
+(MACRAW), zostawiając protokoły sieciowe stosowi programowemu mikrokontrolera. Urządzenie ma stały adres
+\textit{192.168.0.20} i~pracuje z~przełącznikiem S1 z~prędkością 100\,Mb/s. Przekaźniki modułu
+HW-279 mają cewki 5\,V sterowane przez transoptory, a~ich styki o~obciążalności 10\,A przy
+250\,V AC zwierają jedynie niskonapięciowy obwód przycisku zasilania.
+
+Przekaźnikami sterują wyprowadzenia GPIO25 i~GPIO26 (rysunek~\ref{fig:05-schemat}), które nie
+należą do wyprowadzeń konfiguracyjnych ESP32 (ang.~\emph{strapping pins}). Najważniejsze jest
+to, co dzieje się z~nimi przy starcie. Po włączeniu zasilania i~po każdym restarcie wyprowadzenia
+mikrokontrolera są wejściami w~stanie wysokiej impedancji, więc rezystory 10\,k$\Omega$ ściągają
+wtedy wejścia IN1 i~IN2 modułu do masy, a~zworki modułu stoją w~pozycji~H, czyli przekaźnik
+załącza stan wysoki. W~pozycji~L przekaźnik trzymałby przycisk zasilania wciśnięty na stałe,
+nawet przy niedziałającym mikrokontrolerze. Całość zasila napięcie 5\,V z~gniazda micro-USB
+płytki ESP32, z~tej samej szyny korzystają moduł W5500 i~cewki
+przekaźników, a~kondensator 470\,$\mu$F odsprzęga ją przy załączaniu cewek. Styki przekaźników są bezpotencjałowe i~urządzenie nie ma wspólnej
+masy z~płytami głównymi węzłów. Pełny schemat ideowy, z~liniami zasilania, to
+rysunek~\ref{fig:A-rys1} w~dodatku~\ref{app:schematy}.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/05-schemat}
+\caption{Schemat połączeń sygnałowych urządzenia (bez linii zasilania). Stan wysoki na GPIO25
+lub GPIO26 załącza przekaźnik i~zwiera zaciski COM i~NO, czyli wciska przycisk zasilania węzła.
+Rezystory 10\,k$\Omega$ ściągają wejścia modułu do masy, gdy wyprowadzenia ESP32 są wejściami
+(opracowanie własne)}
+\label{fig:05-schemat}
+\end{figure}
+
+Urządzenie zmontowano najpierw jako prototyp na płytce stykowej (rysunek~\ref{fig:05-prototyp}),
+a~wersję docelową zaprojektowano na płytce uniwersalnej 100\,$\times$\,100\,mm według rysunku
+montażowego (rysunek~\ref{fig:A-rys2}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.62\linewidth}
+  \centering
+  \includegraphics[height=5.6cm]{../docs/zdjecia/prototyp-stonith-plytka-stykowa-z-gory.jpg}
+  \caption{widok z~góry: ESP32, W5500, płytka stykowa i~moduł HW-279}
+\end{subfigure}\hfill
+\begin{subfigure}[b]{0.34\linewidth}
+  \centering
+  \includegraphics[height=5.6cm]{../docs/zdjecia/prototyp-stonith-modul-przekaznikow-hw279.jpg}
+  \caption{moduł HW-279 z~przewodami do węzłów}
+\end{subfigure}
+\caption{Prototyp urządzenia STONITH na płytce stykowej, 2.10.2026 (opracowanie własne)}
+\label{fig:05-prototyp}
+\end{figure}
+
+Przekaźniki połączono z~węzłami według rewizji~2.4 rysunku podłączenia
+(rysunek~\ref{fig:A-rys4} w~dodatku~\ref{app:schematy}). Wtyczkę panelu przedniego zdjęto ze
+złącza PWR\_SW, a~przewody żeńsko-męskie z~wyprowadzenia~1 (sygnał przycisku) i~wyprowadzenia~2 (masa) wkręcono w~zaciski COM i~NO przekaźnika.
+Połączenie nie wymaga lutowania ani cięcia przewodów i~można je w~całości cofnąć. Zaciski NC
+pozostają puste: przewód w~zacisku NC oznaczałby przycisk wciśnięty na stałe. Przycisk na
+obudowie węzła jest odłączony, a~węzeł włącza się akcją \textit{on} urządzenia.
+
+\subsection{Oprogramowanie układowe}
+\label{sec:05-firmware}
+
+\emph{Firmware} w~wersji 1.0.0 napisano w~C++ na rdzeniu Arduino dla ESP32 w~wersji 3.3.12,
+opartym na ESP-IDF~5.5.5~\cite{arduino-esp32}. Buduje się go w~PlatformIO z~platformą
+społecznościową pioarduino w~przypiętej wersji 55.03.312-1~\cite{pioarduino}, ponieważ oficjalna
+platforma PlatformIO dla ESP32 zatrzymała się na rdzeniu 2.x, a~rdzeń 3.x zawiera biblioteki ETH
+(z~obsługą W5500) i~WebServer. Innych bibliotek \emph{firmware} nie używa. Kod dzieli się na dwie
+części: biblioteka \textit{lib/stonith\_core/} zawiera logikę niezależną od Arduino, czyli maszynę
+stanów impulsów, bezpiecznik oraz porównanie tokenu, walidację parametrów i~formatowanie
+odpowiedzi \ac{json}, a~katalog \textit{src/} część zależną od sprzętu. Logikę sprawdza 26 testów jednostkowych
+w~szkielecie Unity~\cite{unity-test}, uruchamianych na komputerze PC, bez płytki. Kod kompiluje się z~opcjami \textit{-Wall -Wextra}, a~analiza statyczna programem
+\textit{cppcheck} nie zgłosiła uwag.
+
+Obsługa sieci, odmierzanie impulsów i~bezpiecznik działają w~osobnych kontekstach wykonania
+(rysunek~\ref{fig:05-konteksty}). Pętla główna Arduino o~priorytecie 1 obsługuje serwer HTTP na
+porcie 80. Impulsy odmierza zadanie systemu FreeRTOS \textit{relays} o~priorytecie 10, wykonywane
+co 5\,ms, a~bezpiecznik jest okresowym timerem \textit{esp\_timer} wywoływanym co
+10\,ms~\cite{esp-idf-timer}. Pętlę i~zadanie \textit{relays} nadzoruje \emph{watchdog} zadań ESP-IDF
+z~limitem 8\,s~\cite{esp-idf-wdt}. Impulsy wydzielono z~pętli ze względu na bibliotekę WebServer, która może ją zablokować nawet na 2\,s podczas oczekiwania na nagłówki i~do 5\,s na każdy kolejny fragment treści żądania. Gdyby impulsy odmierzała pętla, powolny klient wydłużyłby
+wciśnięcie przycisku. Stan kanałów chroni muteks, a~przekaźnik jest załączany już w~chwili
+przyjęcia żądania, pod tym samym muteksem.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/05-konteksty}
+\caption{Konteksty wykonania \emph{firmware}. Impulsy odmierza zadanie o~wyższym priorytecie niż
+pętla obsługująca HTTP. Bezpiecznik działa w~osobnym kontekście i~czyta fizyczny stan
+wyprowadzeń (opracowanie własne)}
+\label{fig:05-konteksty}
+\end{figure}
+
+Każdy z~dwóch kanałów jest niezależną maszyną stanów. Przyjęcie akcji zwiększa licznik
+\textit{seq} kanału i~rozpoczyna fazę wciśnięcia. Akcje \textit{off} i~\textit{on} mają jedną fazę,
+a~akcja \textit{reboot} trzy (wciśnięcie, przerwa, drugie wciśnięcie;
+rysunek~\ref{fig:05-impulsy}). Żądanie dla kanału, na którym trwa akcja, dostaje odpowiedź 409
+bez zmiany stanu. Errata do schematów przewidywała jeszcze blokowanie drugiego kanału na czas
+impulsu pierwszego, czego nie wdrożono, gdyż opóźniałoby to ogrodzenie, a~w~klastrze z~arbitrem
+kworum ogrodzenie i~tak zleca tylko partycja mająca kworum, więc oba węzły nie są ogradzane
+jednocześnie. Oba przekaźniki mogą być załączone naraz jedynie przy akcjach ręcznych.
+
+Listing~\ref{lst:05-kanal} pokazuje przyjęcie akcji i~krok maszyny stanów, który zadanie
+\textit{relays} wykonuje co 5\,ms. Czas fazy jest liczony jako różnica liczb 32-bitowych bez
+znaku, więc porównanie pozostaje poprawne także po przepełnieniu licznika milisekund, które
+następuje po 49,7 doby pracy urządzenia.
+
+\begin{lstlisting}[style=esp32,caption={Przyjęcie akcji i~krok maszyny stanów kanału (\textit{lib/stonith\_core/src/pulse\_channel.cpp}, fragment)},label={lst:05-kanal}]
+StartResult PulseChannel::start(Action action, uint32_t now_ms) {
+  if (action != Action::Off && action != Action::On && action != Action::Reboot) {
+    return StartResult::InvalidAction;
+  }
+  if (busy()) {
+    return StartResult::Busy;
+  }
+  action_ = action;
+  ++seq_;
+  last_action_ = action;
+  last_start_ms_ = now_ms;
+  enterPhase(Phase::Press, now_ms);
+  return StartResult::Accepted;
+}
+
+bool PulseChannel::tick(uint32_t now_ms) {
+  if (phase_ == Phase::Idle) {
+    return false;
+  }
+  // Różnica liczb bez znaku jest poprawna także po przepełnieniu licznika.
+  if (now_ms - phase_start_ms_ < phaseDurationMs()) {
+    return false;
+  }
+  const bool was_on = relay_on_;
+  if (action_ == Action::Reboot && phase_ == Phase::Press) {
+    enterPhase(Phase::Pause, now_ms);
+  } else if (action_ == Action::Reboot && phase_ == Phase::Pause) {
+    enterPhase(Phase::Press2, now_ms);
+  } else {
+    // koniec off, on lub drugiego wciśnięcia reboot
+    action_ = Action::None;
+    enterPhase(Phase::Idle, now_ms);
+  }
+  return relay_on_ != was_on;
+}
+
+void PulseChannel::enterPhase(Phase phase, uint32_t now_ms) {
+  phase_ = phase;
+  phase_start_ms_ = now_ms;
+  relay_on_ = (phase == Phase::Press || phase == Phase::Press2);
+}
+\end{lstlisting}
+
+Linia przerwania układu W5500 nie jest podłączona, więc sterownik ESP-IDF odpytuje układ co
+10\,ms. Reset sprzętowy wykonuje sam \emph{firmware}. Nota katalogowa wymaga stanu niskiego na
+wejściu RSTn przez co najmniej 500\,$\mu$s~\cite{w5500-datasheet}, a~sterownik ESP-IDF podaje
+tylko 100\,$\mu$s, dlatego GPIO4 trzyma stan niski przez 1\,ms. Nadzór sieci chroni przed samoczynnym
+restartem W5500, np. po zakłóceniu zasilania, po którym łącze działa, a~układ nie przyjmuje ramek.
+Co 5\,s \emph{firmware} sprawdza, czy rejestry \textit{VERSIONR} i~\textit{Sn\_SR} mają oczekiwane wartości. Po trzech kolejnych błędach albo po 60\,s bez łącza resetuje układ
+i~inicjalizuje sieć od nowa, bez restartu mikrokontrolera i~bez wpływu na przekaźniki.
+
+\subsection{Mechanizmy bezpieczeństwa}
+\label{sec:05-bezpieczenstwo}
+
+Przed fałszywym albo zbyt długim impulsem chroni siedem mechanizmów
+\emph{firmware} (tabela~\ref{tab:05-bezpieczenstwo}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Mechanizmy bezpieczeństwa \emph{firmware} (opracowanie własne)}
+\label{tab:05-bezpieczenstwo}
+\begin{tabularx}{\textwidth}{@{}P{3.0cm} L P{3.6cm}@{}}
+\toprule
+\textbf{Mechanizm} & \textbf{Działanie} & \textbf{Przed czym chroni}\\
+\midrule
+bezpieczny start
+  & pierwsze instrukcje \textit{setup()} ustawiają GPIO25 i~GPIO26 jako wyjścia w~stanie niskim; do tej chwili rezystory trzymają stan niski na wejściach modułu
+  & impulsem przy włączeniu zasilania albo restarcie\\
+\liniaWiersza
+impulsy poza pętlą główną
+  & zadanie \textit{relays} o~priorytecie 10; każda faza trwa czas nominalny z~dokładnością +5\,ms
+  & wydłużeniem impulsu przez blokującą obsługę HTTP\\
+\liniaWiersza
+bezpiecznik 10\,s
+  & timer co 10\,ms czyta fizyczny stan wyprowadzenia; po 9980\,ms nieprzerwanego stanu wysokiego wymusza stan niski
+  & przekaźnikiem załączonym na stałe po błędzie logiki albo zawieszeniu zadania\\
+\liniaWiersza
+\emph{watchdog} 8\,s
+  & nadzoruje pętlę główną i~zadanie \textit{relays}; przekroczenie czasu restartuje ESP32
+  & zawieszeniem \emph{firmware}\\
+\liniaWiersza
+nadzór sieci
+  & co 5\,s kontrola rejestrów W5500; po 3 błędach albo 60\,s bez łącza reset układu
+  & utratą łączności bez restartu urządzenia\\
+\liniaWiersza
+radio wyłączone
+  & Wi-Fi nie jest inicjalizowane, kontroler Bluetooth jest zatrzymany
+  & dostępem inną drogą niż sieć przewodowa\\
+\liniaWiersza
+kontrola tokenu przy kompilacji
+  & kompilacja przerywa się, gdy token ma mniej niż 32 albo więcej niż 128 znaków, zawiera spacje lub znaki spoza ASCII albo pochodzi z~szablonu
+  & wgraniem \emph{firmware} ze słabym tokenem\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Bezpiecznik nie zna akcji ani faz maszyny stanów i~działa także wtedy, gdy zadanie
+\textit{relays} albo pętla główna stoją, ponieważ dostaje tylko fizyczny stan wyprowadzenia, odczytany
+z~rejestru wejściowego, i~bieżący czas. Przy próbkowaniu z~okresem $T_\mathrm{s}=10$\,ms stan wysoki mógł się rozpocząć do jednego okresu przed pierwszą próbką,
+a~wymuszenie stanu niskiego następuje do jednego okresu po przekroczeniu progu. Próg zadziałania
+wynosi zatem
+\begin{equation}
+  t_\mathrm{prog} = T_\mathrm{max} - 2\,T_\mathrm{s} = 10\,000\ \mathrm{ms} - 2\cdot 10\ \mathrm{ms}
+  = 9980\ \mathrm{ms}.
+  \label{eq:05-bezpiecznik}
+\end{equation}
+Fizyczny czas stanu wysokiego nie przekracza wtedy $T_\mathrm{max}=10$\,s. Asercja \textit{static\_assert} sprawdza już przy kompilacji, czy każdy czas wciśnięcia powiększony o~5-milisekundowy takt zadania jest
+krótszy niż $t_\mathrm{prog}$. Dla impulsu \textit{off} daje to
+$8000 + 5 = 8005\ \mathrm{ms} < 9980\ \mathrm{ms}$, a~zmiana stałej naruszająca tę relację
+przerywa kompilację. Stałe progu i~kontrolę dla impulsu \textit{off} zawiera
+listing~\ref{lst:05-prog}, a~funkcję timera i~logikę bezpiecznika listing~\ref{lst:05-bezpiecznik}.
+Bezpiecznik sam tylko wymusza stan niski. Akcję kanału przerywa zadanie \textit{relays}, gdy
+odczyta flagę \textit{g\_fuse\_tripped}, i~dzięki temu maszyna stanów nie załączy przekaźnika
+ponownie.
+
+\begin{lstlisting}[style=esp32,caption={Próg bezpiecznika i~kontrola czasu impulsu przy kompilacji (\textit{include/config.h}, fragment)},label={lst:05-prog}]
+// Żaden przekaźnik nie może być HIGH dłużej niż FUSE_MAX_HIGH_MS.
+constexpr uint32_t FUSE_MAX_HIGH_MS = 10000;
+// Bezpiecznik próbkuje fizyczny stan pinu co FUSE_CHECK_PERIOD_MS.
+constexpr uint32_t FUSE_CHECK_PERIOD_MS = 10;
+constexpr uint32_t FUSE_TRIP_AFTER_MS = FUSE_MAX_HIGH_MS - 2 * FUSE_CHECK_PERIOD_MS;
+
+static_assert(PULSE_OFF_MS + RELAY_TICK_MS < FUSE_TRIP_AFTER_MS,
+              "impuls off musi być krótszy od progu bezpiecznika");
+\end{lstlisting}
+
+\begin{lstlisting}[style=esp32,caption={Bezpiecznik: funkcja timera \textit{esp\_timer} (\textit{src/relays.cpp}) i~pomiar czasu stanu wysokiego (\textit{lib/stonith\_core/src/relay\_fuse.cpp})},label={lst:05-bezpiecznik}]
+void fuseCheck(void*) {
+  const uint32_t now = static_cast<uint32_t>(esp_timer_get_time() / 1000);
+  for (uint8_t i = 0; i < NODE_COUNT; ++i) {
+    // OUTPUT w rdzeniu 3.x to tryb wejście+wyjście — odczyt daje stan pada.
+    const bool high = gpio_get_level(kPins[i]) != 0;
+    if (g_fuses[i].update(high, now)) {
+      gpio_set_level(kPins[i], 0);
+      g_fuse_tripped[i].store(true);
+    }
+  }
+}
+
+bool RelayFuse::update(bool output_high, uint32_t now_ms) {
+  if (!output_high) {
+    // pin w stanie bezpiecznym — zerujemy pomiar i nakaz
+    tracking_ = false;
+    tripped_ = false;
+    return false;
+  }
+  if (!tracking_) {
+    tracking_ = true;
+    high_since_ms_ = now_ms;
+  }
+  if (!tripped_ && now_ms - high_since_ms_ >= trip_after_ms_) {
+    tripped_ = true;
+    ++trip_count_;
+  }
+  return tripped_;
+}
+\end{lstlisting}
+
+Restart mikrokontrolera przez \emph{watchdog} działa w~kierunku bezpiecznym: wyprowadzenia stają
+się wejściami, rezystory ściągają wejścia modułu do masy i~przekaźnik puszcza. Impuls może więc
+najwyżej zostać skrócony. Agent wykrywa taki restart po spadku licznika czasu pracy urządzenia \textit{uptime\_ms} i~zgłasza błąd, po czym Pacemaker ponawia ogradzanie. Limit \emph{watchdoga} wynosi 8\,s i~jest dłuższy niż najdłuższe dopuszczalne oczekiwanie serwera na nagłówki żądania, czyli 2\,s.
+
+\subsection{Impulsy i~interfejs HTTP}
+\label{sec:05-api}
+
+Impuls \textit{off} (8000\,ms, rysunek~\ref{fig:05-impulsy}) ma dwukrotny zapas względem progu
+wymuszonego wyłączenia (ok.~4\,s), gdyż próg zależy od płyty głównej, i~kończy się przed progiem
+bezpiecznika (wzór~\ref{eq:05-bezpiecznik}), który ma pozostać mechanizmem awaryjnym. Dłuższy impuls wydłużałby też wprost czas ogradzania. Akcja
+\textit{reboot} łączy oba impulsy z~przerwą 5\,s na rozładowanie zasilacza węzła. Klaster jej nie
+używa, ponieważ zasoby STONITH mają ustawione \textit{pcmk\_reboot\_action=off}; pozostała do prób
+ręcznych. Każda faza trwa co najmniej swój czas nominalny i~kończy się najpóźniej 5\,ms później;
+w~dzienniku urządzenia zmierzony impuls \textit{off} trwał 8003\,ms.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/05-impulsy}
+\caption{Przebiegi stanu przekaźnika dla akcji \textit{off}, \textit{on} i~\textit{reboot}.
+Impuls \textit{off} trwa dwa razy dłużej niż próg wymuszonego wyłączenia i~kończy się przed
+progiem bezpiecznika (opracowanie własne)}
+\label{fig:05-impulsy}
+\end{figure}
+
+Interfejs HTTP urządzenia działa na porcie 80 i~odpowiada w~formacie JSON
+(tabela~\ref{tab:05-api}).
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Punkty końcowe interfejsu HTTP urządzenia (opracowanie własne)}
+\label{tab:05-api}
+\begin{tabularx}{\textwidth}{@{}P{3.3cm} P{5.0cm} P{1.8cm} L@{}}
+\toprule
+\textbf{Żądanie} & \textbf{Działanie} & \textbf{Czas akcji} & \textbf{Odpowiedź}\\
+\midrule
+\textit{POST /off?node=N} & wciśnięcie przycisku węzła N & 8000\,ms & 202 z~polami \textit{node}, \textit{action}, \textit{seq}, \textit{duration\_ms}\\
+\liniaWiersza
+\textit{POST /on?node=N} & krótkie wciśnięcie & 400\,ms & 202, jak wyżej\\
+\liniaWiersza
+\textit{POST /reboot?node=N} & wciśnięcie 8000\,ms, przerwa 5000\,ms, wciśnięcie 400\,ms & 13\,400\,ms & 202, jak wyżej\\
+\liniaWiersza
+\textit{GET /status} & stan urządzenia i~obu kanałów & -- & 200\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Każde żądanie, także odczyt stanu, wymaga nagłówka \textit{X-Auth-Token} z~tokenem
+uwierzytelniającym o~długości co najmniej 32 znaków. Token jest wkompilowany w~\emph{firmware}
+z~pliku \textit{include/secrets.h}, który nie trafia do repozytorium, i~porównywany w~czasie
+zależnym tylko od długości oczekiwanego tokenu, co chroni przed atakiem czasowym. Urządzenie
+sprawdza token przed ścieżką, metodą i~parametrem \textit{node}, także dla nieznanych ścieżek,
+i~klient bez tokenu nie dowiaduje się przez to, które ścieżki istnieją. Przy każdym błędzie
+przekaźniki pozostają bez zmian.
+
+Porównanie tokenu przedstawia listing~\ref{lst:05-token}. Pętla wykonuje zawsze tyle obrotów,
+ile znaków ma oczekiwany token, a~różnice kolejnych bajtów są łączone sumą bitową. Czas
+porównania nie zależy więc od pozycji pierwszego różniącego się znaku. Zmienna \textit{diff}
+jest oznaczona jako \textit{volatile}, żeby kompilator nie zakończył pętli przy pierwszej
+różnicy.
+
+\begin{lstlisting}[style=esp32,caption={Porównanie tokenu w~czasie niezależnym od treści (\textit{lib/stonith\_core/src/api\_util.cpp})},label={lst:05-token}]
+bool constantTimeEquals(const char* given, size_t given_len, const char* expected,
+                        size_t expected_len) {
+  // volatile: kompilator nie może skrócić pętli po wykryciu pierwszej różnicy.
+  volatile uint8_t diff = (given_len == expected_len) ? 0 : 1;
+  for (size_t i = 0; i < expected_len; ++i) {
+    // Dla krótszego tokenu porównujemy z zerami — liczba iteracji bez zmian.
+    const uint8_t g = (i < given_len) ? static_cast<uint8_t>(given[i]) : 0;
+    diff = diff | (g ^ static_cast<uint8_t>(expected[i]));
+  }
+  return diff == 0;
+}
+\end{lstlisting}
+
+Odpowiedź na \textit{GET /status} zawiera wersję \emph{firmware}, czas pracy \textit{uptime\_ms}, stan
+łącza oraz dla każdego kanału fizyczny stan wyprowadzenia (\textit{relay}), bieżącą akcję i~fazę,
+licznik \textit{seq} i~ostatnią przyjętą akcję. Dwa z~tych pól, \textit{seq} i~\textit{uptime\_ms},
+rozwiązują problem znany z~każdego zdalnego wywołania: brak odpowiedzi nie oznacza, że żądanie
+nie zostało wykonane~\cite{tanenbaum2006}. Agent zapamiętuje licznik \textit{seq} kanału przed wysłaniem akcji,
+a~po żądaniu bez odpowiedzi sprawdza w~\textit{/status}, czy licznik wzrósł o~jeden i~czy ostatnią
+akcją jest ta, o~którą prosił. Ponawia żądanie jeden raz i~tylko wtedy, gdy stan potwierdza, że
+pierwsza próba nie została przyjęta. Żądanie, które utknęło w~sieci i~dotarło do urządzenia
+dopiero po tym sprawdzeniu, zostanie przyjęte jako osobna akcja. Skutkiem jest odpowiedź 409 albo
+drugi impuls \textit{off}, nieszkodliwy dla wyłączonego węzła.
+
+Interfejs HTTP nie używa szyfrowania \ac{tls}: token płynie jawnym tekstem, a~urządzenie nie
+chroni przed powtórzeniem żądania i~nie ogranicza liczby prób. Środki zaradcze, czyli wydzieloną sieć zarządzania i~filtrowanie ruchu do adresu urządzenia, omówiono w~rozdziale~\ref{chap:podsumowanie}.
+
+\section{Integracja z~klastrem}
+\label{sec:05-integracja}
+
+Pacemaker steruje urządzeniem przez agenta \textit{fence\_esp32} zgodnego z~Fence Agent API.
+Wysłanie impulsu to tylko połowa zadania agenta. Urządzenie nie wie, czy węzeł stracił
+zasilanie, więc o~skutku ogrodzenia agent wnioskuje z~tego, czy oba interfejsy węzła przestały
+odpowiadać na ping.
+
+\subsection{Agent \textit{fence\_esp32}}
+\label{sec:05-agent}
+
+Agent \textit{fence\_esp32} jest programem w~Pythonie~3, który korzysta wyłącznie z~biblioteki
+standardowej. Jest zgodny ze specyfikacją Fence Agent API projektu
+ClusterLabs~\cite{fence-agent-api}: przyjmuje opcje w~postaci \textit{nazwa=wartość} ze
+standardowego wejścia albo z~wiersza poleceń, udostępnia metadane
+w~formacie XML i~zwraca kody wyjścia 0 (sukces), 1 (błąd) i~2 (węzeł wyłączony, tylko dla akcji
+\textit{status}). Agent obsługuje osiem akcji (tabela~\ref{tab:05-akcje}). Najważniejsze parametry to
+adres urządzenia (\textit{ip}), kanał przekaźnika (\textit{plug}), adresy weryfikacji
+(\textit{ping\_target}) i~polecenie wypisujące token (\textit{password\_script}). Limit pojedynczego
+żądania HTTP wynosi domyślnie 5\,s, a~limit oczekiwania na odpowiedź węzła po impulsie
+\textit{on} 180\,s.
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Akcje agenta \textit{fence\_esp32} (opracowanie własne)}
+\label{tab:05-akcje}
+\begin{tabularx}{\textwidth}{@{}P{2.3cm} L P{4.0cm}@{}}
+\toprule
+\textbf{Akcja} & \textbf{Działanie} & \textbf{Wynik}\\
+\midrule
+\textit{off} & zawsze impuls; oczekiwanie na koniec impulsu (\textit{seq} i~\textit{busy} w~\textit{/status}); ping wszystkich adresów z~\textit{ping\_target} jednocześnie
+  & 0 (\emph{Powered OFF}), gdy żaden adres nie odpowiada; 1 w~pozostałych przypadkach\\
+\liniaWiersza
+\textit{on} & ping; gdy węzeł odpowiada, bez impulsu; inaczej impuls i~oczekiwanie na odpowiedź węzła
+  & 0 (\emph{Already ON} albo \emph{Powered ON}); 1\\
+\liniaWiersza
+\textit{reboot} & \textit{off} z~weryfikacją, przerwa 5\,s, \textit{on}
+  & 0, gdy część \textit{off} się powiodła; 1\\
+\liniaWiersza
+\textit{status} & \textit{GET /status}, potem ping & 0 (\emph{ON}), 2 (\emph{OFF}), 1 (błąd)\\
+\liniaWiersza
+\textit{monitor} & tylko \textit{GET /status} z~tokenem, bez pingowania węzłów & 0 albo 1\\
+\liniaWiersza
+\textit{list}, \textit{metadata}, \textit{validate-all} & kanały z~\textit{/status}, opis w~XML, kontrola parametrów bez łączenia z~urządzeniem & 0 albo 1\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Agent nie korzysta z~biblioteki \textit{fencing.py} z~pakietu fence-agents, na której opierają się
+standardowe agenty. Biblioteka ta przed akcją sprawdza stan celu i~gdy stan jest zgodny
+z~żądaniem, kończy wynikiem \emph{Already OFF} bez wykonywania czegokolwiek. Tu byłoby to
+groźne. Stan węzła jest znany wyłącznie z~pingu, a~węzeł zawieszony, włączony, ale
+nieodpowiadający, wyglądałby na wyłączony i~nie zostałby ogrodzony. Agent wysyła impuls \textit{off} zawsze, a~ping służy
+wyłącznie do weryfikacji skutku (rysunek~\ref{fig:05-agent-off}; ponawianie żądania opisano
+w~punkcie~\ref{sec:05-api}).
+
+\begin{figure}[H]
+\centering
+\input{rysunki/05-agent-off}
+\caption{Przebieg akcji \textit{off} w~agencie. Żądanie \textit{POST} bez odpowiedzi jest
+ponawiane najwyżej raz i~dopiero po potwierdzeniu w~\textit{/status}, że pierwsza próba nie
+została przyjęta (opracowanie własne)}
+\label{fig:05-agent-off}
+\end{figure}
+
+Weryfikacja skutku obejmuje adres węzła w~sieci LAN i~adres na kablu 2,5\,GbE łączącym
+węzły. Węzeł jest uznawany za wyłączony dopiero wtedy, gdy milczą oba adresy, i~awaria jednej
+karty sieciowej albo jednej ścieżki nie daje fałszywego sukcesu. Drugi adres dodano 4.10.2026.
+W~teście T4 agent pingował adresy kolejno i~ogrodzenie trwało 14,3\,s zamiast ok.~11\,s. Od tego
+czasu agent pinguje wszystkie adresy jednocześnie. Czas akcji \textit{off} można oszacować jako
+\begin{equation}
+  t_\mathrm{off} \approx t_\mathrm{przyj} + T_\mathrm{off} + t_\mathrm{odp} + t_\mathrm{ping}
+  \approx 0{,}06 + 8 + 0{,}25 + 3 \approx 11{,}3\ \mathrm{s},
+  \label{eq:05-czas-off}
+\end{equation}
+gdzie $t_\mathrm{przyj}$ to odczyt stanu i~przyjęcie akcji przez urządzenie, $T_\mathrm{off}$
+to czas impulsu, $t_\mathrm{odp}$ to opóźnienie wykrycia końca impulsu przy odpytywaniu co
+0,25\,s, a~$t_\mathrm{ping}$ to czas trzech pakietów ICMP wysyłanych co sekundę z~limitem
+odpowiedzi 1\,s. W~teście T10a agent pracował 11,25\,s, z~czego przyjęcie akcji zajęło 0,06\,s, impuls
+z~wykryciem jego końca 8,12\,s, a~ping 3,07\,s. Limit operacji ustawiony w~Pacemakerze
+(\textit{pcmk\_off\_timeout=45s}) jest czterokrotnie dłuższy.
+
+Akcja \textit{on} najpierw sprawdza ping i~gdy węzeł odpowiada, kończy wynikiem \emph{Already ON}
+bez impulsu. Krótkie wciśnięcie przycisku działającego węzła nie może go włączyć, a~przy
+domyślnej konfiguracji systemu mogłoby go wyłączyć (punkt~\ref{sec:05-logind}). W~teście T10b
+node1 odpowiedział na ping ok.~46\,s po rozpoczęciu akcji \textit{on}.
+
+Wpisy agenta w~dzienniku systemowym mają czas w~milisekundach
+i~z~nich pochodzą podane wyżej składowe czasu ogradzania. Token nie trafia do dziennika ani na
+wyjście programu, a~żądania HTTP omijają serwery pośredniczące zdefiniowane w~zmiennych
+środowiskowych. Agenta sprawdzają 32 testy z~symulatorem urządzenia \textit{tools/fake\_esp32.py},
+który wstrzykuje awarie: zgubione odpowiedzi, zajęty kanał i~restart urządzenia w~trakcie
+impulsu. Przy uruchomieniu z~20.10.2026 przeszło 31 testów, a~jeden pominięto, ponieważ walidacja metadanych schematem z~pakietu fence-agents wymaga wskazania pliku schematu.
+Skrypt \textit{cluster/install-agent.sh} instaluje na obu węzłach agenta
+w~\textit{/usr/sbin/fence\_esp32} i~token w~\textit{/etc/fence\_esp32/token} z~prawami 0600.
+
+\subsection{Zasoby STONITH w~Pacemakerze}
+\label{sec:05-zasoby}
+
+Zasoby STONITH tworzy skrypt \textit{cluster/stonith-setup.sh}
+(listing~\ref{lst:05-stonith-setup}). Zmiany powstają w~kopii bazy konfiguracji klastra (\ac{cib}) według schematu opisanego
+w~rozdziale~\ref{chap:implementacja}. Przed wypchnięciem skrypt pokazuje różnice, sprawdza, czy
+w~kopii nie ma tokenu, i~prosi o~potwierdzenie. Właściwość \textit{stonith-enabled=true} jest
+ustawiana na końcu, a~całość trafia do klastra jedną aktualizacją, więc klaster nie przechodzi
+przez stan, w~którym ogradzanie jest już włączone, a~zasobów STONITH jeszcze nie ma.
+
+\begin{lstlisting}[caption={Polecenia wykonywane przez skrypt \textit{cluster/stonith-setup.sh}},label={lst:05-stonith-setup},basicstyle=\ttfamily\footnotesize,columns=fullflexible,keepspaces=true,upquote=true]
+pcs cluster cib original.xml ; cp original.xml new.xml
+
+pcs -f new.xml stonith create fence_node1 fence_esp32 \
+    ip=192.168.0.20 plug=1 ping_target=192.168.0.10,10.10.10.1 \
+    password_script="cat /etc/fence_esp32/token" \
+    pcmk_host_map="node1:1" pcmk_off_timeout=45s pcmk_reboot_action=off \
+    op monitor interval=60s meta failure-timeout=2min --agent-validation
+pcs -f new.xml stonith create fence_node2 fence_esp32 \
+    ip=192.168.0.20 plug=2 ping_target=192.168.0.11,10.10.10.2 \
+    password_script="cat /etc/fence_esp32/token" \
+    pcmk_host_map="node2:2" pcmk_off_timeout=45s pcmk_reboot_action=off \
+    op monitor interval=60s meta failure-timeout=2min --agent-validation
+
+pcs -f new.xml constraint location fence_node1 avoids node1=INFINITY
+pcs -f new.xml constraint location fence_node2 avoids node2=INFINITY
+pcs -f new.xml property set stonith-action=off
+pcs -f new.xml property set stonith-enabled=true
+
+pcs cluster cib-push new.xml diff-against=original.xml
+\end{lstlisting}
+
+Powstają dwa zasoby korzystające z~tego samego urządzenia, różniące się kanałem i~adresami
+weryfikacji, a~ograniczenia lokalizacji rozmieszczają je krzyżowo (rysunek~\ref{fig:05-krzyz}):
+zasób STONITH danego węzła działa na drugim węźle. Żaden węzeł nie ogradza sam siebie. Token
+jest czytany z~pliku na węźle w~chwili ogradzania (\textit{password\_script}) i~nie trafia do
+\ac{cib}, replikowanej na oba węzły i~widocznej w~\textit{pcs config}. Parametr \textit{plug}
+ustawiono jawnie, ponieważ przy walidacji (\textit{-{}-agent-validation}) cel jest zastępczy
+i~parametr dostałby nazwę węzła zamiast numeru kanału. Ponieważ metadane agenta zawierają
+parametr \textit{plug}, Pacemaker~3.0.1 przekazuje przez niego cel ogradzania i~parametru
+\textit{pcmk\_host\_argument} nie trzeba ustawiać~\cite{pacemaker-fencing,pacemaker-explained}.
+Akcja \textit{on} ma w~metadanych atrybut \textit{automatic=\textquotedbl{}0\textquotedbl{}} i~przy tej konfiguracji Pacemaker jej
+nie wywołuje. Operacja \textit{monitor} co 60\,s wykonuje tylko \textit{GET /status} i~wykrywa
+niedostępność urządzenia albo zły token bez impulsu.
+
+\begin{figure}[H]
+\centering
+\input{rysunki/05-krzyz}
+\caption{Krzyżowe rozmieszczenie zasobów STONITH. Linią ciągłą oznaczono wyłączenie node2
+przez node1 (kanał~2), przerywaną wyłączenie node1 przez node2 (kanał~1) (opracowanie własne)}
+\label{fig:05-krzyz}
+\end{figure}
+
+Ustawienie \textit{failure-timeout=2min} wynika z~testu T7 (awaria przełącznika). Gdy
+urządzenie było chwilowo nieosiągalne, zawodziły monitor i~ponowny start zasobu STONITH,
+a~Pacemaker blokował zasób na stałe; bez wygasania błędu klaster po powrocie urządzenia nie
+mógłby ogradzać aż do ręcznego wyczyszczenia błędów. Przy niedziałającym urządzeniu klaster nie
+przejmuje usługi bez ogrodzenia, tylko ponawia ogradzanie. W~teście T6, przy awarii węzła aktywnego i~wyłączonym urządzeniu, adres \ac{vip} był przez to niedostępny łącznie przez 251,2\,s
+(rozdział~\ref{chap:testy-awarii}).
+
+\subsection{Przycisk zasilania a~usługa systemd-logind}
+\label{sec:05-logind}
+
+Reakcję systemu na przycisk zasilania określa w~systemach z~menedżerem
+systemd~\cite{nemeth2017} usługa \textit{systemd-logind}. Jej domyślne ustawienie
+\textit{HandlePowerKey=poweroff} powoduje, że naciśnięcie przycisku rozpoczyna łagodne zamykanie
+systemu~\cite{logind-conf}. Przy tym ustawieniu podczas pierwszego ogrodzenia (2.10.2026) węzeł
+node2 opuścił klaster już po 0,62\,s od zlecenia ogrodzenia, przed progiem 4\,s, a~w~teście T8
+z~4.10.2026 impuls \textit{off} również uruchomił zamykanie systemu, zanim płyta odcięła zasilanie.
+W~obu przypadkach węzeł został wyłączony. Groźniejszy był krótki impuls \textit{on} trafiający
+w~uruchamiający się węzeł, zanim ten zaczął odpowiadać na ping: podczas prób z~2.10.2026
+dwukrotnie zamknął on system na node2. Od 4.10.2026 oba węzły mają \textit{HandlePowerKey=ignore}. Impuls \textit{off} jest odtąd wyłącznie
+twardym wyłączeniem po ok.~4\,s, a~impuls \textit{on} trafiający w~działający węzeł nie robi nic.
+
+\subsection{Przebieg ogrodzenia i~nadzór nad urządzeniem}
+\label{sec:05-przebieg}
+
+W~teście T10a z~zasilacza aktywnego węzła node1 wyjęto przewód zasilający. Przez
+pierwsze ok.~8,5\,s node2 wykrywał awarię partnera, ustalał nowy skład klastra i~uzyskiwał
+kworum z~głosem arbitra, a~potem agent wykonał akcję \textit{off} na kanale~1 w~11,25\,s, zgodnie
+z~oszacowaniem (\ref{eq:05-czas-off}). Pacemaker odnotował ogrodzenie po 19,8\,s od zdarzenia.
+Usługa \ac{ot} była niedostępna przez 25,3\,s. Ponieważ impuls trafił na płytę bez zasilania,
+wyłączenie potwierdził wyłącznie ping. Agent nie odróżnia węzła wyłączonego impulsem od węzła
+bez zasilania ani od węzła, który jedynie przestał odpowiadać w~sieci; to ograniczenie omówiono
+w~rozdziale~\ref{chap:podsumowanie}. We wszystkich udokumentowanych ogrodzeniach agent pracował
+11,2--11,3\,s, z~wyjątkiem testu T4 (14,3\,s, ping kolejno; wyniki testów
+w~rozdziale~\ref{chap:testy-awarii}). Licznik \textit{seq} kanału~1 rósł o~jeden na każde wywołanie agenta, bez powtórzonych żądań. W~T10a i~T10b wzrósł w~trzech wywołaniach z~14 do 17.
+
+Do ręcznego sterowania urządzeniem służy aplikacja \textit{stonith-panel} na stacji
+administratora, napisana w~Pythonie z~biblioteką PySide6~\cite{pyside6}. Pokazuje stan
+zasilania węzłów z~pingu, stan urządzenia z~\textit{GET /status} i~stan klastra pobierany przez
+\ac{ssh} z~każdego węzła osobno, a~przy podziale klastra pokazuje rozbieżne widoki węzłów. Klucz
+SSH panelu ma opcje \textit{restrict} i~\textit{command=}, które ograniczają go do skryptu
+\textit{cluster-panel} z~zamkniętą listą poleceń~\cite{sshd-man}. Każda akcja wymaga potwierdzenia,
+impuls \textit{on} panel wysyła tylko do węzła, który nie odpowiada na ping, a~kod panelu sprawdza
+288 testów.
+
+Niesprawność urządzenia ujawnia się dopiero wtedy, gdy klaster potrzebuje ogrodzenia. Oprócz
+operacji \textit{monitor} urządzenie nadzoruje system Zabbix~\cite{zabbix-manual}, którego projekt
+opisano w~rozdziale~\ref{chap:projekt}. Serwer co 30\,s wykonuje \textit{GET /status} z~tokenem
+w~ukrytym makrze i~na stanie łącza, czasie pracy, stanie przekaźników oraz licznikach \textit{seq}
+opiera siedem wyzwalaczy: brak odpowiedzi \textit{/status} od 2 minut, brak łącza Ethernet, restart urządzenia oraz, osobno dla każdego kanału, przekaźnik wciśnięty dłużej niż
+minutę i~wykonany impuls. Administrator dostaje wiadomość e-mail o~każdym ogrodzeniu węzła,
+niedostępności, utracie łącza i~restarcie urządzenia oraz o~zablokowanym przekaźniku.
+
+Trzecie założenie pracy przewiduje zgłaszanie awarii przez mikrokontroler do \ac{api}
+komunikatora, np. WhatsApp. Powiadomienia wysyła jednak serwer Zabbix, gdyż \emph{firmware} nie ma stosu TLS ani dostępu do Internetu, a~urządzenie zna
+tylko własne impulsy, nie stan klastra.
+
+\subsection{Uzasadnienie decyzji projektowych}
+\label{sec:05-decyzje}
+
+Większość decyzji uzasadniono przy rozwiązaniach, których dotyczą. Zestawione razem pokazują
+jedną regułę: gdy wybór dotyczył bezpieczeństwa ogradzania, przyjmowano wariant, którego błąd
+kończy się brakiem impulsu, a~nie impulsem fałszywym albo zbyt długim. Stąd rezystory
+ściągające wejścia modułu do masy i~zworki w~pozycji~H (punkt~\ref{sec:05-elementy}) oraz
+bezpiecznik, który czyta fizyczny stan wyprowadzenia, zamiast polegać na maszynie stanów, którą
+ma chronić (punkt~\ref{sec:05-bezpieczenstwo}). Impulsy odmierza zadanie o~priorytecie 10, ponieważ
+obsługa HTTP potrafi zablokować pętlę główną na 2--5\,s (punkt~\ref{sec:05-firmware}). Z~tej
+samej reguły wynika rezygnacja z~biblioteki \textit{fencing.py}, przy której zawieszony węzeł
+wyglądałby na wyłączony (\emph{Already OFF}), i~z~automatycznego ponawiania żądań
+\textit{POST}, które po zgubionej odpowiedzi dałoby drugi impuls (punkt~\ref{sec:05-agent}).
+
+Pozostałe decyzje wymusiły sprzęt i~środowisko. Emulacja przycisku zastąpiła kontroler
+\ac{bmc}, którego węzły nie mają, i~zarządzalną listwę \ac{pdu}, która wymagałaby dodatkowego
+sprzętu. Kanał ogradzania biegnie przewodowo przez W5500, żeby nie zależał od punktu dostępowego
+Wi-Fi. Przewody żeńsko-męskie do złącza PWR\_SW (rewizja~2.4) wygrały z~lutowaniem do przycisku
+(rewizja~1.0) i~adapterem z~transoptorami (rewizja~2.0) dzięki temu, że połączenie da się w~całości cofnąć.
+Token leży w~pliku na węźle (\textit{password\_script}), ponieważ parametr \textit{password}
+trafiłby do replikowanej konfiguracji klastra, widocznej w~\textit{pcs config}. Długość impulsu,
+akcję \textit{off} zamiast \textit{reboot}, \textit{failure-timeout} na zasobach \ac{stonith}
+i~ustawienie \textit{HandlePowerKey=ignore} uzasadniono w~punktach~\ref{sec:05-api},
+\ref{sec:05-zasoby} i~\ref{sec:05-logind}. Powiadomienia wysyła Zabbix, a~nie mikrokontroler,
+który nie ma stosu TLS i~nie zna stanu klastra.
+
+\subsection{Podsumowanie rozdziału}
+\label{sec:05-podsumowanie}
+
+Urządzenie ogradza węzły bez kontrolera \ac{bmc}, przytrzymując ich przycisk zasilania przez
+8\,s, i~udostępnia tę funkcję Pacemakerowi przez standardowy interfejs agentów ogradzających.
+Testy potwierdziły wyłączenie węzła działającego, z~zawieszonym jądrem, wyłączonego programowo
+i~pozbawionego zasilania. Przed fałszywym albo zbyt długim impulsem chronią rezystory
+ściągające, bezpiecznik działający na fizycznym stanie wyprowadzenia i~\emph{watchdog}. Agent nie
+ponawia żądań bez sprawdzenia licznika \textit{seq} i~zgłasza sukces dopiero wtedy, gdy oba
+interfejsy węzła przestaną odpowiadać; ogrodzenie zajmuje 11--14\,s pracy agenta. Słabe strony,
+czyli weryfikacja skutku tylko pingiem, interfejs HTTP bez szyfrowania, jedno urządzenie dla obu
+węzłów i~zależność od ustawień BIOS-u, omówiono w~rozdziale~\ref{chap:podsumowanie}.

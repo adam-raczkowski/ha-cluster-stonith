@@ -1,0 +1,29 @@
+\begin{tikzpicture}[
+    zr/.style={urz, font=\footnotesize, text width=3.6cm, minimum height=1.6cm},
+    an/.style={urz, fill=cBg, font=\footnotesize, text width=1.9cm},
+    gr/.style={urz, font=\footnotesize, text width=6.3cm, minimum height=0.8cm, align=left},
+  ]
+  \node[zr, fill=cBgNode] (k) at (0,2.3)
+    {\textbf{Karta tematu}\\cel pracy, założenia 1--4,\\zadanie~1};
+  \node[zr, fill=cVlan!10] (s) at (0,0)
+    {\textbf{Odbiorca i~scenariusz}\\instalacja OT z~historianem\\i~rozszerzenia};
+  \node[zr] (w) at (0,-2.3)
+    {\textbf{Zasoby i~warunki}\\inwentaryzacja, budżet,\\węzły bez \acs{bmc}};
+  \node[an, minimum height=7.0cm] (a) at (4.0,0)
+    {\textbf{Analiza}\\\textbf{potrzeb}\\[4pt]punkty\\\ref{sec:02-scenariusz}--\ref{sec:02-wymagania}};
+  \node[gr] (g1) at (9.85,3.0)  {\textbf{W1--W5} -- obliczeniowe i~pamięciowe};
+  \node[gr] (g2) at (9.85,1.8)  {\textbf{W6--W9} -- sieciowe};
+  \node[gr] (g3) at (9.85,0.6)  {\textbf{W10--W16} -- niezawodnościowe, RPO, RTO};
+  \node[gr] (g4) at (9.85,-0.6) {\textbf{W17--W20} -- monitoring i~eksploatacja};
+  \node[gr, draw=cRelay, fill=cBgSt] (g5) at (9.85,-1.8) {\textbf{F1--F7} -- mechanizm ogradzania};
+  \node[gr] (g6) at (9.85,-3.0) {wymagania sprzętowe i~budżet};
+  \draw[->, thick] (k.east) -- node[opis, above] {K} (k.east -| a.west);
+  \draw[->, thick] (s.east) -- node[opis, above] {A} (s.east -| a.west);
+  \draw[->, thick] (w.east) -- node[opis, above] {A} (w.east -| a.west);
+  \foreach \g in {g1,g2,g3,g4,g5,g6} {
+    \draw[->, thick] (a.east |- \g.west) -- (\g.west);
+  }
+  \node[opis, anchor=north] at (5.6,-3.75)
+    {projekt: rozdziały~\ref{chap:projekt}--\ref{chap:implementacja}\qquad
+     weryfikacja: rozdział~\ref{chap:testy-awarii}};
+\end{tikzpicture}

@@ -1,0 +1,794 @@
+#!/usr/bin/python3
+# -*- coding: utf-8 -*-
+#
+# fence_esp32 — agent ogrodzeniowy (fence agent) dla sprzętowego urządzenia
+# STONITH zbudowanego na ESP32 + W5500, które przekaźnikami „wciska” przyciski
+# zasilania węzłów klastra.
+#
+# Zgodność z Fence Agent API (ClusterLabs fence-agents, doc/FenceAgentAPI.md):
+#   * opcje ze standardowego wejścia (name=value, gdy nie podano argumentów)
+#     albo z linii poleceń,
+#   * akcje: off, on, reboot, status, monitor, list, metadata, validate-all,
+#   * kody wyjścia: 0 = sukces (status: węzeł ON), 1 = błąd, 2 = status: węzeł OFF.
+#
+# Agent celowo NIE korzysta z fencing.py: ten przy stanie zgodnym z akcją kończy
+# „Success: Already OFF” bez impulsu. Stan węzła znamy tylko z pinga, a zawieszony
+# węzeł (włączony, ale nieodpowiadający) wyglądałby na wyłączony i nie zostałby
+# wyłączony. Tutaj off ZAWSZE wysyła impuls, a ping służy wyłącznie do weryfikacji.
+#
+# Tylko biblioteka standardowa Pythona 3.
+
+import argparse
+import concurrent.futures
+import http.client
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from xml.sax.saxutils import escape, quoteattr
+
+try:
+    import syslog
+except ImportError:  # pragma: no cover — tylko systemy bez sysloga
+    syslog = None
+
+AGENT = "fence_esp32"
+VERSION = "1.0.0"
+
+EC_OK = 0
+EC_ERROR = 1
+EC_STATUS_OFF = 2
+
+ACTIONS = ("on", "off", "reboot", "status", "monitor", "list", "metadata", "validate-all")
+
+# Czasy impulsów firmware (include/config.h). Używane, gdy przyjęcie akcji
+# potwierdzamy w /status, a nie odpowiedzią 202 (która zawiera duration_ms).
+PULSE_MS = {"off": 8000, "on": 400, "reboot": 13400}
+
+REBOOT_PAUSE_S = 5.0  # przerwa między off a on w akcji reboot
+STATUS_POLL_S = 0.25  # okres odpytywania /status w trakcie impulsu
+POST_CHECK_DELAY_S = 1.0  # pauza przed sprawdzeniem /status po nieudanym POST
+PULSE_END_MARGIN_S = 5.0  # minimalny zapas na potwierdzenie końca impulsu
+
+
+# ---------------------------------------------------------------------------
+# Parametry (źródło dla metadanych, linii poleceń i walidacji)
+# ---------------------------------------------------------------------------
+
+class Param:
+    def __init__(self, name, getopt, ctype, shortdesc, default=None, required=False,
+                 obsoletes=None, deprecated=False, short=None, long=None, metavar=None):
+        self.name = name
+        self.getopt = getopt
+        self.ctype = ctype
+        self.shortdesc = shortdesc
+        self.default = default
+        self.required = required
+        self.obsoletes = obsoletes
+        self.deprecated = deprecated
+        self.short = short
+        self.long = long
+        self.metavar = metavar
+
+
+PARAMS = [
+    Param("action", "-o, --action=[action]", "string", "Fencing action",
+          default="reboot", short="-o", long="--action", metavar="action"),
+    Param("ip", "-a, --ip=[ip]", "string",
+          "IP address or hostname of the ESP32 STONITH device",
+          required=True, short="-a", long="--ip", metavar="ip"),
+    Param("ipport", "-u, --ipport=[port]", "integer", "TCP port of the device HTTP API",
+          default="80", short="-u", long="--ipport", metavar="port"),
+    Param("plug", "-n, --plug=[id]", "string", "Relay channel of the fenced node: 1 or 2",
+          required=True, obsoletes="port", short="-n", long="--plug", metavar="id"),
+    Param("port", "-n, --plug=[id]", "string", "Relay channel of the fenced node: 1 or 2",
+          deprecated=True),
+    Param("password", "-p, --password=[password]", "string",
+          "Device API token (sent as X-Auth-Token)",
+          short="-p", long="--password", metavar="password"),
+    Param("password_script", "-S, --password-script=[script]", "string",
+          "Script that prints the device API token, e.g. cat /etc/fence_esp32/token",
+          short="-S", long="--password-script", metavar="script"),
+    Param("ping_target", "--ping-target=[address[,address...]]", "string",
+          "Comma separated address(es) of the fenced node, used to verify its power state with ping",
+          required=True, long="--ping-target", metavar="address[,address...]"),
+    Param("ping_count", "--ping-count=[count]", "integer",
+          "Number of ICMP echo requests sent to each ping_target address",
+          default="3", long="--ping-count", metavar="count"),
+    Param("power_timeout", "--power-timeout=[seconds]", "second",
+          "Time to wait for the node to answer ping after the 'on' pulse",
+          default="180", long="--power-timeout", metavar="seconds"),
+    Param("http_timeout", "--http-timeout=[seconds]", "second",
+          "Timeout of a single HTTP request to the device",
+          default="5", long="--http-timeout", metavar="seconds"),
+    Param("verbose", "-v, --verbose", "boolean", "Verbose mode: copy log messages to stderr",
+          short="-v", long="--verbose"),
+]
+
+PARAM_NAMES = {p.name for p in PARAMS}
+# Aliasy: „option” z dawnego API, „port” jako dawna nazwa „plug”.
+ALIASES = {"option": "action", "port": "plug"}
+DEFAULTS = {p.name: p.default for p in PARAMS if p.default is not None}
+
+HOSTNAME_RE = re.compile(
+    r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
+TOKEN_RE = re.compile(r"^[\x21-\x7e]+$")
+
+
+class FenceError(Exception):
+    """Błąd wykonania akcji — kod wyjścia 1."""
+
+
+class UsageError(FenceError):
+    """Błędna konfiguracja agenta — kod wyjścia 1."""
+
+
+class DeviceError(FenceError):
+    """Urządzenie odpowiedziało błędnie."""
+
+
+class DeviceUnreachable(DeviceError):
+    """Brak (pewnej) odpowiedzi urządzenia: timeout, odmowa połączenia, zerwane połączenie."""
+
+
+class DeviceAuthError(DeviceError):
+    """Urządzenie odrzuciło token (HTTP 401)."""
+
+
+# ---------------------------------------------------------------------------
+# Log: syslog (tag fence_esp32) ze znacznikami czasu w ms
+# ---------------------------------------------------------------------------
+
+class Log:
+    """Każdy wpis: t=<czas uniksowy w ms> +<ms od startu agenta> [akcja plug] treść.
+
+    Token nigdy nie trafia do logu. FENCE_ESP32_SYSLOG=0 wyłącza syslog (testy).
+    """
+
+    def __init__(self):
+        self.t0 = time.monotonic()
+        self.verbose = False
+        self.context = ""
+        self.use_syslog = syslog is not None and os.environ.get("FENCE_ESP32_SYSLOG", "1") != "0"
+        if self.use_syslog:
+            syslog.openlog(AGENT, syslog.LOG_PID, syslog.LOG_DAEMON)
+
+    def _emit(self, priority, message, force_stderr=False):
+        line = "t=%d +%dms %s%s" % (int(time.time() * 1000),
+                                     int((time.monotonic() - self.t0) * 1000),
+                                     self.context, message)
+        if self.use_syslog:
+            syslog.syslog(priority, line)
+        if force_stderr or self.verbose:
+            sys.stderr.write(line + "\n")
+            sys.stderr.flush()
+
+    def info(self, message):
+        self._emit(syslog.LOG_INFO if syslog else 6, message)
+
+    def warning(self, message):
+        self._emit(syslog.LOG_WARNING if syslog else 4, message)
+
+    def error(self, message):
+        self._emit(syslog.LOG_ERR if syslog else 3, message, force_stderr=True)
+
+
+def printable(text, limit=64):
+    """Bezpieczna do logu postać tekstu pochodzącego z wejścia."""
+    return "".join(c if 0x20 < ord(c) < 0x7F else "?" for c in text[:limit])
+
+
+# ---------------------------------------------------------------------------
+# Wczytanie opcji
+# ---------------------------------------------------------------------------
+
+class _ArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        raise UsageError(message)
+
+
+def build_cli_parser():
+    parser = _ArgumentParser(prog=AGENT, add_help=False, allow_abbrev=False)
+    for p in PARAMS:
+        if p.long is None:
+            continue
+        flags = [f for f in (p.short, p.long) if f]
+        if p.ctype == "boolean":
+            parser.add_argument(*flags, dest=p.name, action="store_const", const="1")
+        else:
+            parser.add_argument(*flags, dest=p.name, metavar=p.metavar)
+    parser.add_argument("--port", dest="port", metavar="id")  # alias plug
+    parser.add_argument("-h", "--help", dest="help", action="store_true")
+    parser.add_argument("-V", "--version", dest="version", action="store_true")
+    return parser
+
+
+def parse_cli(argv):
+    namespace = build_cli_parser().parse_args(argv)
+    return {k: v for k, v in vars(namespace).items() if v not in (None, False)}
+
+
+def parse_stdin(text, log):
+    """Format z Fence Agent API: wiersze name=value, '#' = komentarz, ostatnia wartość wygrywa."""
+    options = {}
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            log.warning("ignoruję wiersz %d wejścia bez znaku '='" % number)
+            continue
+        name, value = line.split("=", 1)
+        options[name.strip()] = value.strip()
+    return options
+
+
+def normalize(raw, log):
+    """Mapuje aliasy, odrzuca (z wpisem do logu) nieznane parametry."""
+    options = {}
+    for name, value in raw.items():
+        if name in ("help", "version"):
+            options[name] = value
+        elif name in ALIASES:
+            target = ALIASES[name]
+            if target in raw:
+                log.info("parametr %s pominięty — podano %s" % (name, target))
+            else:
+                options[target] = value
+        elif name in PARAM_NAMES:
+            options[name] = value
+        else:
+            log.info("ignoruję nieznany parametr: %s" % printable(name))
+    return options
+
+
+def parse_bool(value):
+    if value is None:
+        return False
+    return value.strip().lower() in ("", "1", "yes", "y", "true", "on")
+
+
+# ---------------------------------------------------------------------------
+# Walidacja i konfiguracja
+# ---------------------------------------------------------------------------
+
+class Config:
+    pass
+
+
+def valid_host(text):
+    try:
+        ipaddress.ip_address(text)
+        return True
+    except ValueError:
+        return bool(HOSTNAME_RE.match(text))
+
+
+def parse_int(options, name, low, high, problems):
+    value = options.get(name, DEFAULTS.get(name, ""))
+    try:
+        number = int(value)
+    except ValueError:
+        problems.append("%s: oczekiwano liczby całkowitej (%s)" % (name, printable(value)))
+        return None
+    if not low <= number <= high:
+        problems.append("%s: wartość spoza zakresu %d–%d" % (name, low, high))
+        return None
+    return number
+
+
+def parse_seconds(options, name, problems):
+    value = options.get(name, DEFAULTS.get(name, "")).strip()
+    text = value[:-1] if value.endswith("s") else value
+    try:
+        seconds = float(text)
+    except ValueError:
+        problems.append("%s: oczekiwano liczby sekund (%s)" % (name, printable(value)))
+        return None
+    if not 0 < seconds <= 3600:
+        problems.append("%s: wartość spoza zakresu (0, 3600] s" % name)
+        return None
+    return seconds
+
+
+def read_token(options):
+    """Token z password_script (ma pierwszeństwo, jak w fence-agents) albo z password."""
+    script = options.get("password_script", "")
+    if script:
+        try:
+            result = subprocess.run(script, shell=True, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                    universal_newlines=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            raise UsageError("password_script: przekroczony czas wykonania")
+        if result.returncode != 0:
+            raise UsageError("password_script zakończony kodem %d" % result.returncode)
+        lines = result.stdout.splitlines()
+        token = lines[0].strip() if lines else ""
+    else:
+        token = options.get("password", "").strip()
+    if not token:
+        raise UsageError("brak tokenu urządzenia: ustaw password albo password_script")
+    if not TOKEN_RE.match(token):
+        raise UsageError("token zawiera niedozwolone znaki (dozwolone: drukowalne ASCII bez spacji)")
+    return token
+
+
+def build_config(options, action):
+    """Sprawdza parametry wymagane przez akcję. Zwraca Config albo zgłasza UsageError."""
+    needs_device = action in ("on", "off", "reboot", "status", "monitor", "list", "validate-all")
+    needs_node = action in ("on", "off", "reboot", "status", "validate-all")
+    problems = []
+    cfg = Config()
+    cfg.action = action
+
+    cfg.ip = options.get("ip", "").strip()
+    if needs_device:
+        if not cfg.ip:
+            problems.append("brak wymaganego parametru ip")
+        elif not valid_host(cfg.ip):
+            problems.append("ip: niepoprawny adres lub nazwa hosta")
+    cfg.ipport = parse_int(options, "ipport", 1, 65535, problems)
+    cfg.http_timeout = parse_seconds(options, "http_timeout", problems)
+    cfg.ping_count = parse_int(options, "ping_count", 1, 20, problems)
+    cfg.power_timeout = parse_seconds(options, "power_timeout", problems)
+
+    plug = options.get("plug", "").strip()
+    cfg.plug = plug if plug in ("1", "2") else None
+    if needs_node:
+        if not plug:
+            problems.append("brak wymaganego parametru plug (1 albo 2)")
+        elif cfg.plug is None:
+            problems.append("plug: oczekiwano 1 albo 2 (otrzymano %s)" % printable(plug))
+
+    targets = [t.strip() for t in options.get("ping_target", "").split(",") if t.strip()]
+    cfg.ping_targets = targets
+    if needs_node:
+        if not targets:
+            problems.append("brak wymaganego parametru ping_target")
+        for target in targets:
+            if not valid_host(target):
+                problems.append("ping_target: niepoprawny adres %s" % printable(target))
+
+    cfg.token = None
+    if needs_device:
+        try:
+            cfg.token = read_token(options)
+        except UsageError as error:
+            problems.append(str(error))
+
+    if problems:
+        raise UsageError("; ".join(problems))
+    return cfg
+
+
+# ---------------------------------------------------------------------------
+# Komunikacja z urządzeniem (HTTP, nagłówek X-Auth-Token)
+# ---------------------------------------------------------------------------
+
+class Device:
+    def __init__(self, cfg):
+        host = "[%s]" % cfg.ip if ":" in cfg.ip else cfg.ip
+        self.base_url = "http://%s:%d" % (host, cfg.ipport)
+        self.token = cfg.token
+        self.timeout = cfg.http_timeout
+        # bez serwerów proxy ze zmiennych środowiskowych — tylko bezpośrednio do urządzenia
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def request(self, method, path):
+        """Zwraca (kod HTTP, JSON albo None). Brak odpowiedzi → DeviceUnreachable."""
+        request = urllib.request.Request(self.base_url + path, method=method,
+                                         headers={"X-Auth-Token": self.token},
+                                         data=b"" if method == "POST" else None)
+        try:
+            with self.opener.open(request, timeout=self.timeout) as response:
+                code, body = response.status, response.read()
+        except urllib.error.HTTPError as error:
+            code, body = error.code, error.read()
+        except urllib.error.URLError as error:
+            raise DeviceUnreachable(str(error.reason))
+        except (OSError, http.client.HTTPException) as error:
+            raise DeviceUnreachable(str(error) or error.__class__.__name__)
+        try:
+            data = json.loads(body.decode("utf-8")) if body else None
+        except (ValueError, UnicodeDecodeError):
+            data = None
+        return code, data
+
+    def status(self):
+        code, data = self.request("GET", "/status")
+        if code == 401:
+            raise DeviceAuthError("HTTP 401 — urządzenie odrzuciło token")
+        if code != 200:
+            raise DeviceError("GET /status: nieoczekiwana odpowiedź HTTP %d" % code)
+        if not valid_status(data):
+            raise DeviceError("GET /status: niepoprawna odpowiedź JSON")
+        return data
+
+
+def valid_status(data):
+    if not isinstance(data, dict) or not isinstance(data.get("uptime_ms"), int):
+        return False
+    nodes = data.get("nodes")
+    if not isinstance(nodes, list):
+        return False
+    for node in nodes:
+        if not (isinstance(node, dict) and isinstance(node.get("node"), int)
+                and isinstance(node.get("seq"), int) and isinstance(node.get("busy"), bool)):
+            return False
+    return True
+
+
+def node_entry(status, plug):
+    for node in status["nodes"]:
+        if node["node"] == int(plug):
+            return node
+    raise DeviceError("urządzenie nie raportuje kanału %s" % plug)
+
+
+# ---------------------------------------------------------------------------
+# Ping
+# ---------------------------------------------------------------------------
+
+class Pinger:
+    def __init__(self, log):
+        self.log = log
+        self.path = shutil.which("ping")
+        if self.path is None:
+            for candidate in ("/usr/bin/ping", "/bin/ping"):
+                if os.access(candidate, os.X_OK):
+                    self.path = candidate
+                    break
+
+    def ping(self, address, count):
+        """True = odpowiada, False = brak odpowiedzi, None = błąd (nie wiadomo)."""
+        if self.path is None:
+            self.log.error("nie znaleziono programu ping")
+            return None
+        command = [self.path, "-n", "-q", "-c", str(count), "-W", "1", address]
+        try:
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, universal_newlines=True,
+                                    timeout=count + 5)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            self.log.warning("ping %s: błąd uruchomienia (%s)" % (address, error))
+            return None
+        if result.returncode == 0:
+            return True
+        if result.returncode == 1:
+            return False
+        detail = result.stderr.strip().splitlines()
+        self.log.warning("ping %s: błąd (kod %d%s)" % (address, result.returncode,
+                                                      ": " + detail[0] if detail else ""))
+        return None
+
+
+def ping_all(cfg, pinger, log, count):
+    """Pinguje wszystkie adresy z ping_target jednocześnie — weryfikacja trwa tyle, ile
+    najwolniejszy cel, a nie sumę (dwa cele po ok. 3 s: 3 s zamiast 6 s). Zwraca
+    (odpowiadające, błędne); wyniki i log w kolejności z ping_target."""
+    targets = cfg.ping_targets
+    if len(targets) > 1:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(targets)) as pool:
+            results = list(pool.map(lambda address: pinger.ping(address, count), targets))
+    else:
+        results = [pinger.ping(address, count) for address in targets]
+    responding, errors = [], []
+    for address, result in zip(targets, results):
+        log.info("PING %s: %s" % (address, {True: "odpowiada", False: "brak odpowiedzi",
+                                             None: "błąd"}[result]))
+        if result is True:
+            responding.append(address)
+        elif result is None:
+            errors.append(address)
+    return responding, errors
+
+
+# ---------------------------------------------------------------------------
+# Impuls: przyjęcie akcji i oczekiwanie na jej koniec
+# ---------------------------------------------------------------------------
+
+def accepted_seq(cfg, device, action, base_seq, base_uptime):
+    """Po nieudanym POST: czy urządzenie mimo to przyjęło akcję? seq albo None."""
+    try:
+        status = device.status()
+    except DeviceError as error:
+        raise FenceError("nie można ustalić, czy akcja %s została przyjęta (%s) — "
+                         "nie ponawiam w ciemno" % (action, error))
+    if status["uptime_ms"] < base_uptime:
+        raise FenceError("urządzenie zrestartowało się — stan akcji %s nieznany" % action)
+    node = node_entry(status, cfg.plug)
+    if node["seq"] == base_seq:
+        return None
+    if node["seq"] == base_seq + 1 and node.get("last_action") == action:
+        return node["seq"]
+    raise FenceError("w międzyczasie urządzenie przyjęło inną akcję na kanale %s" % cfg.plug)
+
+
+def post_action(cfg, device, action, base_seq, base_uptime, log):
+    """POST akcji. Zwraca (seq, duration_ms). Ponawia co najwyżej raz i tylko wtedy,
+    gdy /status potwierdzi, że pierwsza próba nie została przyjęta."""
+    for attempt in (1, 2):
+        try:
+            code, data = device.request("POST", "/%s?node=%s" % (action, cfg.plug))
+        except DeviceUnreachable as error:
+            log.warning("POST /%s: brak odpowiedzi (%s) — sprawdzam w /status, czy akcja "
+                        "została przyjęta" % (action, error))
+            time.sleep(POST_CHECK_DELAY_S)
+            seq = accepted_seq(cfg, device, action, base_seq, base_uptime)
+            if seq is not None:
+                log.info("akcja przyjęta (potwierdzenie w /status, seq=%d)" % seq)
+                return seq, PULSE_MS[action]
+            if attempt == 1:
+                log.warning("akcja nie została przyjęta — ponawiam POST (jednokrotnie)")
+                continue
+            raise FenceError("urządzenie nie przyjęło akcji %s" % action)
+        if code == 202 and isinstance(data, dict) and isinstance(data.get("seq"), int):
+            duration = data.get("duration_ms")
+            return data["seq"], duration if isinstance(duration, int) else PULSE_MS[action]
+        if code == 401:
+            raise DeviceAuthError("HTTP 401 — urządzenie odrzuciło token")
+        if code == 409:
+            busy_with = data.get("action", "?") if isinstance(data, dict) else "?"
+            raise FenceError("HTTP 409 — kanał %s zajęty (trwa akcja %s)" % (cfg.plug, busy_with))
+        raise FenceError("POST /%s: nieoczekiwana odpowiedź HTTP %d" % (action, code))
+    raise FenceError("urządzenie nie przyjęło akcji %s" % action)  # pragma: no cover
+
+
+def wait_pulse_end(cfg, device, seq, duration_ms, base_uptime, log):
+    """Odpytuje /status, aż kanał zakończy akcję seq. Wykrywa restart urządzenia."""
+    deadline = time.monotonic() + duration_ms / 1000.0 + max(PULSE_END_MARGIN_S,
+                                                             2 * cfg.http_timeout)
+    last_uptime = base_uptime
+    while True:
+        time.sleep(STATUS_POLL_S)
+        try:
+            status = device.status()
+        except DeviceUnreachable as error:
+            log.warning("GET /status w trakcie impulsu: %s" % error)
+            status = None
+        if status is not None:
+            node = node_entry(status, cfg.plug)
+            if status["uptime_ms"] < last_uptime or node["seq"] < seq:
+                raise FenceError("urządzenie zrestartowało się w trakcie impulsu — "
+                                 "impuls niepewny")
+            last_uptime = status["uptime_ms"]
+            if node["seq"] > seq or not node["busy"]:
+                return
+        if time.monotonic() >= deadline:
+            raise FenceError("brak potwierdzenia końca impulsu (seq=%d)" % seq)
+
+
+def send_pulse(cfg, device, action, log):
+    """Pełny cykl impulsu. Zwraca chwilę przyjęcia (time.monotonic())."""
+    base = device.status()  # przy okazji sprawdza dostępność urządzenia i token
+    base_seq = node_entry(base, cfg.plug)["seq"]
+    seq, duration_ms = post_action(cfg, device, action, base_seq, base["uptime_ms"], log)
+    accepted_at = time.monotonic()
+    log.info("PRZYJĘTO: akcja %s, seq=%d, impuls %d ms" % (action, seq, duration_ms))
+    wait_pulse_end(cfg, device, seq, duration_ms, base["uptime_ms"], log)
+    log.info("KONIEC IMPULSU: seq=%d" % seq)
+    return accepted_at
+
+
+# ---------------------------------------------------------------------------
+# Akcje
+# ---------------------------------------------------------------------------
+
+def do_off(cfg, device, pinger, log):
+    # Impuls zawsze — nigdy nie pomijamy go na podstawie pinga.
+    send_pulse(cfg, device, "off", log)
+    responding, errors = ping_all(cfg, pinger, log, cfg.ping_count)
+    if responding:
+        raise FenceError("węzeł nadal odpowiada na ping: %s" % ", ".join(responding))
+    if errors:
+        raise FenceError("nie można zweryfikować wyłączenia (błąd pinga): %s" % ", ".join(errors))
+    return "Powered OFF"
+
+
+def do_on(cfg, device, pinger, log):
+    responding, errors = ping_all(cfg, pinger, log, cfg.ping_count)
+    if responding:
+        return "Already ON"
+    if errors:
+        raise FenceError("nie można sprawdzić stanu węzła (błąd pinga): %s — impuls on "
+                         "nie został wysłany" % ", ".join(errors))
+    accepted_at = send_pulse(cfg, device, "on", log)
+    deadline = accepted_at + cfg.power_timeout
+    while True:
+        round_start = time.monotonic()
+        for address in cfg.ping_targets:
+            if pinger.ping(address, 1):
+                log.info("PING %s: odpowiada" % address)
+                return "Powered ON"
+        if time.monotonic() >= deadline:
+            raise FenceError("węzeł nie odpowiada na ping %g s po impulsie on" % cfg.power_timeout)
+        time.sleep(max(0.0, 1.0 - (time.monotonic() - round_start)))
+
+
+def do_reboot(cfg, device, pinger, log):
+    do_off(cfg, device, pinger, log)
+    log.info("off zweryfikowany, przerwa %g s przed on" % REBOOT_PAUSE_S)
+    time.sleep(REBOOT_PAUSE_S)
+    try:
+        log.info("część on: %s" % do_on(cfg, device, pinger, log))
+    except FenceError as error:
+        # Fence Agent API: wynik reboot zależy od części off; nieudane on nie jest błędem.
+        log.warning("część on nieudana (%s) — węzeł pozostaje wyłączony" % error)
+    return "Rebooted"
+
+
+def do_status(cfg, device, pinger, log):
+    device.status()  # niedostępne urządzenie / zły token → kod 1
+    responding, errors = ping_all(cfg, pinger, log, cfg.ping_count)
+    if responding:
+        return "ON"
+    if errors:
+        raise FenceError("błąd pinga: %s" % ", ".join(errors))
+    return "OFF"
+
+
+def do_monitor(cfg, device, log):
+    status = device.status()
+    log.info("urządzenie OK: firmware %s, uptime %d ms, link %s"
+             % (status.get("firmware", "?"), status["uptime_ms"], status.get("link", "?")))
+
+
+def do_list(cfg, device):
+    return [str(node["node"]) for node in device.status()["nodes"]]
+
+
+# ---------------------------------------------------------------------------
+# Metadane i pomoc
+# ---------------------------------------------------------------------------
+
+def metadata_xml():
+    lines = [
+        '<?xml version="1.0" ?>',
+        '<resource-agent name="%s" shortdesc=%s>' % (
+            AGENT, quoteattr("Fence agent for an ESP32/W5500 device that presses node "
+                             "power buttons with relays")),
+        "<longdesc>%s</longdesc>" % escape(
+            "fence_esp32 controls a home-made STONITH device (ESP32 + W5500 + two relays) "
+            "wired to the power button headers of the cluster nodes. 'off' always holds the "
+            "power button for 8 s and then verifies with ping that the node does not answer; "
+            "'on' presses the button for 0.4 s and waits for the node to answer ping. The "
+            "device gives no power feedback, so the node state is known only from ping."),
+        "<vendor-url>https://www.espressif.com</vendor-url>",
+        "<parameters>",
+    ]
+    for p in PARAMS:
+        attributes = 'name="%s" unique="0" required="%d"' % (p.name, 1 if p.required else 0)
+        if p.obsoletes:
+            attributes += ' obsoletes="%s"' % p.obsoletes
+        if p.deprecated:
+            attributes += ' deprecated="1"'
+        content = 'type="%s"' % p.ctype
+        if p.default is not None:
+            content += " default=%s" % quoteattr(p.default)
+        lines += [
+            "\t<parameter %s>" % attributes,
+            "\t\t<getopt mixed=%s />" % quoteattr(p.getopt),
+            "\t\t<content %s />" % content,
+            '\t\t<shortdesc lang="en">%s</shortdesc>' % escape(p.shortdesc),
+            "\t</parameter>",
+        ]
+    lines += [
+        "</parameters>",
+        "<actions>",
+        '\t<action name="on" automatic="0" />',
+        '\t<action name="off" />',
+        '\t<action name="reboot" />',
+        '\t<action name="status" />',
+        '\t<action name="list" />',
+        '\t<action name="monitor" />',
+        '\t<action name="metadata" />',
+        '\t<action name="validate-all" />',
+        "</actions>",
+        "</resource-agent>",
+    ]
+    return "\n".join(lines)
+
+
+def usage():
+    lines = ["Użycie: %s [opcje]   albo   opcje name=value na standardowym wejściu" % AGENT,
+             "", "Opcje:"]
+    for p in PARAMS:
+        if p.deprecated:
+            continue
+        default = " (domyślnie %s)" % p.default if p.default is not None else ""
+        required = " [wymagany]" if p.required else ""
+        lines.append("  %-42s %s%s%s" % (p.getopt, p.shortdesc, default, required))
+    lines += ["  %-42s %s" % ("-h, --help", "Pomoc"),
+              "  %-42s %s" % ("-V, --version", "Wersja"),
+              "", "Akcje: " + ", ".join(ACTIONS)]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Główna procedura
+# ---------------------------------------------------------------------------
+
+def run(argv, log):
+    if argv:
+        raw = parse_cli(argv)
+    else:
+        if sys.stdin.isatty():
+            print(usage())
+            return EC_ERROR
+        raw = parse_stdin(sys.stdin.read(), log)
+    # tryb gadatliwy ustawiamy przed resztą, by objął też wpisy o nieznanych parametrach
+    log.verbose = "verbose" in raw and parse_bool(raw["verbose"])
+    options = normalize(raw, log)
+
+    if options.get("help"):
+        print(usage())
+        return EC_OK
+    if options.get("version"):
+        print("%s %s" % (AGENT, VERSION))
+        return EC_OK
+
+    action = options.get("action", DEFAULTS["action"]).strip().lower()
+    if action not in ACTIONS:
+        raise UsageError("nieznana akcja %s" % printable(action))
+    if action == "metadata":
+        print(metadata_xml())
+        return EC_OK
+
+    log.context = "[%s plug=%s] " % (action, printable(options.get("plug", "").strip(), 8) or "-")
+    cfg = build_config(options, action)
+    if action == "validate-all":
+        log.info("konfiguracja poprawna")
+        return EC_OK
+
+    log.info("START akcji %s (urządzenie %s:%d)" % (action, cfg.ip, cfg.ipport))
+    device = Device(cfg)
+    pinger = Pinger(log)
+
+    if action == "monitor":
+        do_monitor(cfg, device, log)
+        return EC_OK
+    if action == "list":
+        for plug in do_list(cfg, device):
+            print(plug)
+        return EC_OK
+    if action == "status":
+        state = do_status(cfg, device, pinger, log)
+        log.info("WYNIK: Status: %s" % state)
+        print("Status: %s" % state)
+        return EC_OK if state == "ON" else EC_STATUS_OFF
+
+    handler = {"off": do_off, "on": do_on, "reboot": do_reboot}[action]
+    result = handler(cfg, device, pinger, log)
+    log.info("WYNIK: Success: %s" % result)
+    print("Success: %s" % result)
+    return EC_OK
+
+
+def main(argv=None):
+    log = Log()
+    try:
+        return run(sys.argv[1:] if argv is None else argv, log)
+    except UsageError as error:
+        log.error("błędna konfiguracja: %s" % error)
+        print("Failed: %s" % error, file=sys.stderr)
+    except FenceError as error:
+        log.error("WYNIK: błąd: %s" % error)
+        print("Failed: %s" % error, file=sys.stderr)
+    except KeyboardInterrupt:
+        log.error("przerwano")
+    except Exception as error:  # nieoczekiwany błąd — zawsze kod 1, nigdy fałszywy sukces
+        log.error("nieoczekiwany błąd: %s: %s" % (error.__class__.__name__, error))
+        print("Failed: nieoczekiwany błąd: %s" % error.__class__.__name__, file=sys.stderr)
+    return EC_ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

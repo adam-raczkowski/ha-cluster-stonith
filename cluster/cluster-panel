@@ -1,0 +1,95 @@
+#!/bin/sh
+# Polecenia panelu tools/stonith_gui.py na węźle klastra.
+#
+# Instalacja na węźle: /usr/local/sbin/cluster-panel (root:root, 0755) i wymuszone
+# polecenie klucza panelu w /root/.ssh/authorized_keys:
+#   restrict,command="/usr/local/sbin/cluster-panel" ssh-ed25519 AAAA... stonith-panel
+# Klucz nie daje powłoki: żądane polecenie (SSH_ORIGINAL_COMMAND) jest tu tylko
+# tekstem — wykonywane jest wyłącznie, gdy pasuje do jednej z pozycji:
+#
+#   status                 migawka stanu (tylko odczyt; sekcje „=== nazwa” … „=== rc nazwa kod”)
+#   standby N | unstandby N   pcs node standby/unstandby N
+#   cluster-stop           pcs cluster stop      (ten węzeł; pcs odmawia, gdy grozi utrata kworum)
+#   cluster-start          pcs cluster start     (ten węzeł)
+#   shutdown               pcs cluster stop, potem wyłączenie systemu (ten węzeł)
+#   fence N                pcs stonith fence N --off   (N musi być innym węzłem)
+#   maintenance on|off     pcs property set maintenance-mode=true|false
+#   cleanup                pcs resource cleanup
+#
+# Każda akcja (poza status) trafia do dziennika z tagiem cluster-panel.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+set -f  # argumenty bez rozwijania wzorców
+
+section() {
+    name=$1
+    shift
+    out=$(timeout 10 "$@" 2>&1)
+    rc=$?
+    printf '=== %s\n%s\n=== rc %s %d\n' "$name" "$out" "$name" "$rc"
+}
+
+status() {
+    section host hostname
+    section crm_mon crm_mon -1 --output-as=xml
+    section quorum corosync-quorumtool -s
+    section qdevice corosync-qdevice-tool -s
+    section drbd cat /proc/drbd
+}
+
+usage() {
+    echo "cluster-panel: niedozwolone polecenie: ${SSH_ORIGINAL_COMMAND:-}" >&2
+    exit 2
+}
+
+cluster_node() {  # nazwa musi być węzłem klastra (crm_node -l)
+    crm_node -l 2>/dev/null | awk '{print $2}' | grep -qx -- "$1" \
+        || { echo "cluster-panel: nieznany węzeł: $1" >&2; exit 2; }
+}
+
+run() {
+    logger -t cluster-panel "akcja: $*"
+    "$@"
+}
+
+# shellcheck disable=SC2086 — podział na słowa jest celowy (set -f: bez wzorców)
+set -- ${SSH_ORIGINAL_COMMAND:-status}
+case "$1" in
+    status)
+        [ $# -eq 1 ] || usage
+        status ;;
+    standby|unstandby)
+        [ $# -eq 2 ] || usage
+        cluster_node "$2"
+        run pcs node "$1" "$2" ;;
+    cluster-stop)
+        [ $# -eq 1 ] || usage
+        run pcs cluster stop ;;
+    cluster-start)
+        [ $# -eq 1 ] || usage
+        run pcs cluster start ;;
+    shutdown)
+        [ $# -eq 1 ] || usage
+        run pcs cluster stop && run systemctl poweroff --no-block ;;
+    fence)
+        [ $# -eq 2 ] || usage
+        cluster_node "$2"
+        if [ "$2" = "$(crm_node -n)" ]; then
+            echo "cluster-panel: węzeł nie ogradza sam siebie — wywołaj na drugim węźle" >&2
+            exit 2
+        fi
+        run pcs stonith fence "$2" --off ;;
+    maintenance)
+        [ $# -eq 2 ] || usage
+        case "$2" in
+            on) value=true ;;
+            off) value=false ;;
+            *) usage ;;
+        esac
+        run pcs property set maintenance-mode=$value ;;
+    cleanup)
+        [ $# -eq 1 ] || usage
+        run pcs resource cleanup ;;
+    *)
+        usage ;;
+esac

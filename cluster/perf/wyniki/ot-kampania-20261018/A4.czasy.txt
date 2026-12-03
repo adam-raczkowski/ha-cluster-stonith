@@ -1,0 +1,7 @@
+2026-10-18 16:02:16 start A4: urządzeń 100, QoS 0, bufor 600
+2026-10-18 16:03:16 pełne tempo: 6000 100 0.141811
+2026-10-18 16:04:16 ZDARZENIE — wykonaj i utwórz ~/ot-kampania/A4.zdarzenie
+2026-10-18 16:04:20 zdarzenie zgłoszone
+2026-10-18 16:05:30 usługa i zaległości w normie: 5983 100 0.544504
+2026-10-18 16:05:31 symulator zatrzymany: koniec serii 20261018-160216: potwierdzone 19387, odrzucone 0, połączeń 200, zerwań 100
+2026-10-18 16:05:31 koniec A4

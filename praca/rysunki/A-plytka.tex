@@ -1,0 +1,103 @@
+\begin{tikzpicture}[
+  x=0.36cm, y=0.36cm, font=\scriptsize,
+  modul/.style={draw=black!70, line width=0.6pt, fill=white, fill opacity=0.88, text opacity=1},
+  pin/.style={circle, draw=black!70, fill=white, inner sep=0pt, minimum size=4.2pt},
+  pinu/.style={pin, fill=black},
+  etl/.style={font=\tiny\ttfamily, inner sep=1pt},
+  przew/.style={line width=1.1pt, line cap=round, line join=round},
+  p5/.style={przew, draw=cAlarm},
+  pG/.style={przew, draw=black},
+  pS/.style={przew, draw=cLan},
+  pR/.style={przew, draw=cRelay},
+  ]
+  \draw[draw=black!60, line width=0.6pt, fill=cBg, rounded corners=2pt]
+    (-1.19,-1.19) rectangle (38.19,38.19);
+  \foreach \c in {0,...,37} \foreach \r in {0,...,37} \fill[black!22] (\c,\r) circle (0.11);
+  \foreach \c in {0,5,...,35} \node[text=black!55, font=\tiny] at (\c,39.1) {\c};
+  \foreach \r in {0,5,...,35} \node[text=black!55, font=\tiny, anchor=east] at (-1.5,\r) {\r};
+
+  \draw[modul] (6.69,23.22) rectangle (26.57,38.19);
+  \node[font=\small\bfseries] at (16.6,31.2) {U3 HW-279};
+  \foreach \x/\k in {11/1, 19.25/2} {
+    \draw[draw=black!70, fill=cLan!18] (\x-3,35.9) rectangle (\x+3,37.9);
+    \foreach \dx/\z in {-2/NC, 0/COM, 2/NO} {
+      \draw[draw=black!70, fill=white] (\x+\dx,36.9) circle (0.6);
+      \draw[black!70] (\x+\dx-0.4,36.9) -- (\x+\dx+0.4,36.9);
+      \node[etl] at (\x+\dx,35.2) {\z\k};
+    }
+    \node[font=\small] at (\x,33.9) {K\k};
+  }
+  \foreach \c in {7.97, 25.2} \draw[black!60] (\c,29.1) circle (0.55);
+  \foreach \c/\z in {8/VCC, 9/IN1, 10/IN2, 11/GND} {
+    \node[pinu] at (\c,24) {};
+    \node[etl, rotate=90, anchor=west] at (\c,24.55) {\z};
+  }
+
+  \draw[modul] (3.68,-0.45) rectangle (14.32,18.44);
+  \draw[draw=black!70, fill=black!15] (8.0,-1.0) rectangle (10.0,0.4);
+  \node[font=\small\bfseries, align=center] at (9,12.6) {U1\\ESP32};
+  \foreach \r in {2,...,16} { \node[pin] at (4,\r) {}; \node[pin] at (14,\r) {}; }
+  \foreach \r/\z in {2/VIN, 3/GND, 8/D26, 9/D25} {
+    \node[pinu] at (4,\r) {}; \node[etl, anchor=west] at (4.55,\r) {\z};
+  }
+  \foreach \r/\z in {3/GND, 6/D4, 9/D5, 10/D18, 11/D19, 16/D23} {
+    \node[pinu] at (14,\r) {}; \node[etl, anchor=east] at (13.45,\r) {\z};
+  }
+
+  \draw[modul] (19.09,-0.40) rectangle (37.98,10.62);
+  \draw[draw=black!70, fill=black!25] (30.3,1.57) rectangle (37.98,8.65);
+  \node at (34.1,5.1) {RJ45};
+  \node[font=\small\bfseries] at (26.2,9.2) {U2 W5500};
+  \foreach \r in {3,...,7} { \node[pin] at (21,\r) {}; \node[pin] at (22,\r) {}; }
+  \foreach \r in {3,...,6} \node[pinu] at (21,\r) {};
+  \foreach \r/\z in {4/MISO, 5/SCLK, 7/5V} {
+    \node[pinu] at (22,\r) {}; \node[etl, anchor=west] at (22.55,\r) {\z};
+  }
+
+  \draw[draw=cAlarm, line width=2pt, line cap=round] (16,2) -- (16,22);
+  \draw[draw=black, line width=2pt, line cap=round] (18,2) -- (18,22);
+
+  \draw[black!70] (9,22) -- (13,22);
+  \draw[draw=black!70, fill=cBgSt] (9.9,21.6) rectangle (12.1,22.4);
+  \node[etl] at (11,22) {R1};
+  \draw[black!70] (10,20) -- (14,20);
+  \draw[draw=black!70, fill=cBgSt] (10.9,19.6) rectangle (13.1,20.4);
+  \node[etl] at (12,20) {R2};
+  \draw[draw=black!70, fill=cBgNode] (17,15) circle (1.0);
+  \node[font=\tiny] at (16.35,15.55) {$+$};
+  \node[anchor=west] at (19.2,15) {C1};
+  \draw[draw=black!70, fill=cBgSt] (16.3,16.75) rectangle (17.7,17.25);
+  \node[anchor=west] at (19.2,17) {C2};
+
+  \draw[p5] (4,2) -- (4,1) -- (16,1) -- (16,2);
+  \draw[p5] (22,7) -- (16,7);
+  \draw[p5] (8,24) -- (16,22);
+  \draw[pG] (4,3) -- (18,3);
+  \draw[pG] (14,3) -- (18,4);
+  \draw[pG] (21,3) -- (18,6);
+  \draw[pG] (11,24) -- (18,22);
+  \draw[pG] (13,22) -- (18,21);
+  \draw[pG] (14,20) -- (18,20);
+  \draw[pS] (14,16) -- (21,4);
+  \draw[pS] (14,11) -- (22,4);
+  \draw[pS] (14,10) -- (22,5);
+  \draw[pS] (14,9) -- (21,5);
+  \draw[pS] (14,6) -- (21,6);
+  \draw[pR] (9,24) -- (9,22);
+  \draw[pR] (4,9) -- (9,22);
+  \draw[pR] (10,24) -- (10,20);
+  \draw[pR] (4,8) -- (10,20);
+
+  \foreach \c/\r in {4/2, 4/3, 4/8, 4/9, 14/3, 14/6, 14/9, 14/10, 14/11, 14/16, 21/3, 21/4, 21/5,
+                      21/6, 22/4, 22/5, 22/7, 8/24, 9/24, 10/24, 11/24}
+    \fill (\c,\r) circle (0.17);
+  \foreach \r/\z in {3/GND, 4/MOSI, 5/SCS, 6/RST}
+    \node[etl, anchor=east, fill=white, fill opacity=0.9, text opacity=1] at (20.45,\r) {\z};
+
+  \begin{scope}[shift={(0,-3.6)}]
+    \foreach \x/\s/\z in {0/p5/{+5\,V}, 9/pG/masa, 18/pS/SPI, 27/pR/{sterowanie przekaźnikami}} {
+      \draw[\s] (\x,0) -- (\x+2.2,0);
+      \node[anchor=west] at (\x+2.6,0) {\z};
+    }
+  \end{scope}
+\end{tikzpicture}

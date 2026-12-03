@@ -1,0 +1,18 @@
+seria 20261018-160550: 10 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 1, bufor 600; dziennik ~/ot-kampania/A5.log
+16:06:00 połączone 10/10, potwierdzone 100, odrzucone 0, w buforach 0, w locie 0
+16:06:10 połączone 10/10, potwierdzone 200, odrzucone 0, w buforach 0, w locie 0
+16:06:20 połączone 10/10, potwierdzone 300, odrzucone 0, w buforach 0, w locie 0
+16:06:30 połączone 10/10, potwierdzone 400, odrzucone 0, w buforach 0, w locie 0
+16:06:40 połączone 10/10, potwierdzone 500, odrzucone 0, w buforach 0, w locie 0
+16:06:50 połączone 10/10, potwierdzone 600, odrzucone 0, w buforach 0, w locie 0
+16:07:00 połączone 1/10, potwierdzone 635, odrzucone 0, w buforach 59, w locie 6; ostatni błąd: brak odpowiedzi brokera
+16:07:10 połączone 10/10, potwierdzone 800, odrzucone 0, w buforach 0, w locie 0
+16:07:20 połączone 10/10, potwierdzone 900, odrzucone 0, w buforach 0, w locie 0
+16:07:30 połączone 10/10, potwierdzone 1000, odrzucone 0, w buforach 0, w locie 0
+16:07:40 połączone 10/10, potwierdzone 1100, odrzucone 0, w buforach 0, w locie 0
+16:07:50 połączone 10/10, potwierdzone 1200, odrzucone 0, w buforach 0, w locie 0
+16:08:00 połączone 10/10, potwierdzone 1300, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261018-160550: potwierdzone 1340, odrzucone 0, połączeń 20, zerwań 10
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/A5.log

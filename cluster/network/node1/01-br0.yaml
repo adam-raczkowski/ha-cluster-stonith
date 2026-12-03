@@ -1,0 +1,30 @@
+# br0 = most Open vSwitch z RSTP (etap 2 sieci klastra).
+# Porty: eno1 — uplink do przełącznika Cisco (korzeń RSTP).
+#        enp1s0.100 — zapasowy uplink przez node2 (VLAN 100 na kablu 2,5G); RSTP blokuje go po jednej stronie.
+# Adres statyczny 192.168.0.10 (dawniej DHCP z ER605 na eno1).
+# rstp-priority 61440 (węzeł nigdy nie zostaje korzeniem; Cisco ma 32769) jest wpisane
+# bezpośrednio do bazy OVS, NIE tutaj: netplan przy każdym starcie i przy `netplan apply`
+# czyści swoje ustawienia OVS i włącza RSTP przed ustawieniem priorytetu — przez chwilę
+# węzeł ma domyślne 32768, wygrywa z Cisco i cała sieć przebudowuje drzewo (30 s przerwy,
+# 4.10.2026). Ustawienie: cluster/network/rstp-priority.sh.
+# hwaddr: MAC karty eno1 — router ER605 zna ten MAC i ignoruje gratuitous ARP.
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    eno1:
+      dhcp4: false
+      dhcp6: false
+  bridges:
+    br0:
+      interfaces: [eno1, enp1s0.100]
+      addresses: [192.168.0.10/24]
+      routes:
+        - to: default
+          via: 192.168.0.1
+      nameservers:
+        addresses: [192.168.0.1]
+      openvswitch:
+        rstp: true
+        other-config:
+          hwaddr: "18:03:73:ba:16:17"

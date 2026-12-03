@@ -1,0 +1,276 @@
+\chapter{Podsumowanie}
+\label{chap:podsumowanie}\label{chap:ograniczenia}
+\label{sec:09-ograniczenia}\label{sec:09-urzadzenie}\label{sec:09-klaster}%
+\label{sec:09-laboratorium}\label{sec:09-mocne-slabe}\label{sec:09-kierunki}%
+\label{sec:09-poziom2}\label{sec:09-weryfikacja}\label{sec:09-uslugi}%
+\label{sec:09-powiadomienia}\label{sec:09-po-zwrocie}%
+\label{sec:10-zalozenia}\label{sec:10-zadania}\label{sec:10-wyniki}%
+\label{sec:10-wnioski}\label{sec:10-wnioski-praktyczne}\label{sec:10-doswiadczenia}%
+\label{sec:10-kierunki}%
+
+Cel pracy osiągnięto. Dwuwęzłowy klaster \ac{ha} z~autorskim urządzeniem \ac{stonith} na ESP32
+pracuje od 2~października 2026~r. i~przeszedł w~tym czasie dziesięć scenariuszy testów awarii
+(T1--T10), ośmiogodzinny test stabilności, 52,6-godzinną serię ciągłą oraz kampanię z~usługą
+\ac{ot} obejmującą 21 przebiegów ze zdarzeniem. Gdy zawodził węzeł aktywny, urządzenie ogradzało
+go w~11,2--14,3\,s, a~usługa wracała po 22,9--29\,s, podczas gdy przełączenie kontrolowane
+przerywało ją na ok.~7\,s. Najdłużej, aż 251,2\,s, trwała przerwa wtedy, gdy samo urządzenie było
+niedostępne i~klaster czekał na skuteczne ogrodzenie. Rozdzielenie klastra
+(ang.~\emph{split-brain}) nie wystąpiło w~żadnym teście. \ac{rpo} bloków \ac{drbd} wyniosło 0 we
+wszystkich przebiegach, w~których je mierzono.
+
+Wszystkie cztery założenia pracy zrealizowano, trzecie w~zmienionej formie.
+
+Pierwsze założenie (dwa węzły fizyczne, replikacja pamięci masowej, zewnętrzny arbiter) spełnia
+architektura bez zasobów współdzielonych z~\ac{drbd} w~protokole~C i~arbitrem
+QDevice~\cite{drbd-guide,corosync-qdevice}. Sprawdziły ją trzy testy. Odłączenie arbitra (T5)
+nie przerwało usługi, przy wyłączonym przełączniku (T7) kworum i~replikacja działały przez kabel
+bezpośredni, a~po izolacji
+węzła aktywnego (T8) wszystkie 731 zapisów potwierdzonych na odciętym węźle znaleziono na nowym
+węźle aktywnym.
+
+Drugie założenie (moduł \ac{stonith} na ESP32) zrealizowano jako urządzenie, które impulsem 8\,s
+na stykach przycisku zasilania wyłącza węzeł niezależnie od stanu jego systemu, i~agent
+\kod{fence_esp32} zgodny z~Fence Agent \ac{api}~\cite{fence-agent-api}. Urządzenie wyłączyło
+węzeł z~zawieszonym jądrem (T4), odcięty od sieci (T8) i~wyłączony programowo (T10b), a~gdy było
+niedostępne (T6), klaster nie przejął usługi~\cite{vanvugt2014,pacemaker-fencing}. Do
+ogradzania komputerów bez kontrolera \ac{bmc} wystarczyło urządzenie z~częściami za 173,68\,zł.
+
+Trzecie założenie (powiadomienia o~awariach) zrealizowano inaczej, niż je sformułowano: alarmy
+wysyła pocztą elektroniczną system Zabbix~7.4~\cite{zabbix-manual}, a~nie mikrokontroler przez
+komunikator. Każda wiadomość o~problemie zawiera instrukcję postępowania, a~w~testach T4 i~T5
+alarmy rzeczywiście dotarły. Zmiana wynikła z~analizy. Mikrokontroler zna tylko własne impulsy,
+więc nie zgłosiłby ani awarii, które nie wymagają ogradzania (T2, T3, T5, T7), ani własnej
+niedostępności (T6), a~dostęp do Internetu poszerzyłby powierzchnię ataku na element zdolny
+wyłączać węzły.
+
+Czwarte założenie (symulacja awarii zasilania i~sieci, pomiar niedostępności, analiza
+obciążenia) zrealizowano testami T1--T10 i~kampanią z~usługą \ac{ot} przy 10, 100 i~1000
+symulowanych urządzeń. Awarię zasilania wywołano wyjęciem przewodu zasilającego węzła aktywnego
+(T10a), awarie sieci zaś odłączeniem kabla replikacji (T2), łącza węzła z~przełącznikiem (T3)
+i~przełącznika (T7) oraz izolacją węzła (T8). Mierzyły je trzy narzędzia: sonda
+\kod{failover_probe.py}, która co 0,2\,s sprawdzała dostępność, bilans pomiarów symulatora
+i~historiana (\kod{ot_probe.py}), z~którego wynikała utrata danych, oraz program \kod{vmstat}
+rejestrujący obciążenie węzłów.
+
+Wykonano też wszystkie pięć zadań pracy (tabela~\ref{tab:10-zadania}). Spośród wymagań
+z~rozdziału~\ref{chap:wymagania}, sprawdzonych w~rozdziale~\ref{chap:testy-awarii}, częściowo
+spełniono wymaganie, by ogrodzony węzeł pozostawał wyłączony: tak było po impulsie (T10b), ale
+węzeł ogrodzony przez odcięcie zasilania uruchomił się sam, gdy zasilanie wróciło (T10a).
+Maszyny wirtualnej z~warstwą \ac{hmi} nie wdrożono, więc zapasu pamięci na nią nie sprawdzono.
+
+\begin{table}[H]
+  \centering
+  \caption{Rezultaty zadań pracy (opracowanie własne)}
+  \label{tab:10-zadania}
+  \footnotesize
+  \begin{tabularx}{\linewidth}{@{}P{4.2cm} L@{}}
+    \toprule
+    \textbf{Zadanie} & \textbf{Rezultat}\\
+    \midrule
+    1.~Analiza potrzeb użytkowników, wymagania
+      & scenariusz małej instalacji przemysłowej z~historianem; wymagania W1--W20 (w~tym cele
+        \ac{rpo} i~\ac{rto}) i~F1--F7 wobec mechanizmu ogradzania; założenia projektowe\\
+\liniaWiersza
+    2.~Analiza rozwiązań sprzętowych i~programowych
+      & porównanie modeli klastra, systemów operacyjnych, pamięci masowej, metod uzyskania
+        kworum, klas ogradzania i~narzędzi oceny; wybrany stos (Ubuntu Server 26.04 LTS,
+        Pacemaker 3.0.1, Corosync 3.1.9 z~QDevice, \ac{drbd} 8.4, Zabbix 7.4)\\
+\liniaWiersza
+    3.~Projekt i~implementacja klastra
+      & sieć z~kablem 2,5\,GbE, \ac{ovs} z~\ac{rstp} i~zapasowym łączem w~\ac{vlan}~100;
+        urządzenie \ac{stonith} z~oprogramowaniem układowym (26 testów jednostkowych), agentem
+        \kod{fence_esp32} (32 testy) i~panelem \kod{stonith-panel}; poprawki agenta
+        \kod{IPaddr2} i~handlera \kod{crm-fence-peer.sh}; usługa \ac{ot}; monitoring\\
+\liniaWiersza
+    4.~Testy poprawności i~wydajności
+      & T1--T10; test stabilności 8\,h bez przerw dłuższych niż 0,5\,s; seria ciągła 52,6\,h
+        z~1\,893\,931 pomiarami bez strat; testy bazowe \kod{fio} i~\kod{iperf3}; kampania
+        \ac{ot} (21 przebiegów ze zdarzeniem, próba P0 bez zdarzeń, trzy serie ciągłe)\\
+\liniaWiersza
+    5.~Dokumentacja i~redakcja pracy
+      & tekst pracy; schematy urządzenia (dodatek~\ref{app:schematy}); opis repozytorium ze
+        skryptami, kopiami konfiguracji i~surowymi wynikami pomiarów
+        (dodatek~\ref{app:repozytorium})\\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Przerwy usługi najlepiej ocenić na tle budżetu niedostępności. Cel \ac{sla} 99,9\,\% w~ujęciu dobowym (wymaganie W14) daje budżet 86,4\,s niedostępności na
+dobę (rysunek~\ref{fig:10-przerwy}). Bez ogradzania (T1, T9a, T9b) usługa wracała po 7--18\,s,
+a~po awarii węzła z~ogrodzeniem po 22,9--29\,s, niezależnie od liczby urządzeń. Różnicę daje samo
+ogrodzenie. Po poprawce agenta trwa ono ok.~11\,s, z~czego 8\,s zajmuje impuls, a~ok.~3\,s
+weryfikacja pingiem, i~w~T10a stanowiło ok.~45\,\% przerwy. Taka jest cena tego, że przy
+niepewności co do stanu partnera klaster wybiera spójność danych kosztem
+dostępności~\cite{vanvugt2014}. Budżet dobowy mieści około trzy awarie węzła albo dwanaście
+przełączeń kontrolowanych. Przekroczył go tylko test T6, w~którym oprócz węzła nie działało
+urządzenie \ac{stonith}, a~klaster zgodnie z~wymaganiami wstrzymał przejęcie.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[x=0.085cm, y=0.95cm,
+      etk/.style={font=\footnotesize, align=right, text width=4.4cm,
+                  anchor=east, inner sep=1pt},
+      wart/.style={font=\footnotesize, anchor=west, fill=white, inner sep=1.5pt}]
+    \foreach \x in {0,20,40,60,80,100} {
+      \draw[cGray!30] (\x,0.45) -- (\x,6.45);
+      \draw[cGray] (\x,0.45) -- (\x,0.32) node[below, font=\scriptsize] {\x};
+    }
+    \draw[cGray] (0,0.45) -- (106,0.45);
+    \node[font=\scriptsize, text=cGray] at (53,-0.35) {przerwa usługi [s]};
+    \fill[cDirect!70] (0,5.75) rectangle (7.2,6.25);
+    \node[etk] at (-1.5,6) {T1: przełączenie kontrolowane};
+    \node[wart] at (7.2,6) {7,0--7,2\,s};
+    \fill[cDirect!70] (0,4.75) rectangle (12,5.25);
+    \node[etk] at (-1.5,5) {T9a: awaria procesu brokera};
+    \node[wart] at (12,5) {12,0\,s};
+    \fill[cDirect!70] (0,3.75) rectangle (18,4.25);
+    \node[etk] at (-1.5,4) {T9b: nieudany start brokera};
+    \node[wart] at (18,4) {18,0\,s};
+    \fill[cRelay!80] (0,2.75) rectangle (24,3.25);
+    \fill[cRelay!30] (24,2.75) rectangle (29,3.25);
+    \node[etk] at (-1.5,3) {T4, T8: awaria jądra, izolacja węzła};
+    \node[wart] at (29,3) {24--29\,s (12 przebiegów)};
+    \fill[cRelay!80] (0,1.75) rectangle (25.3,2.25);
+    \node[etk] at (-1.5,2) {T10a: awaria zasilania węzła};
+    \node[wart] at (25.3,2) {25,3\,s};
+    \fill[cAlarm!65] (0,0.75) rectangle (100,1.25);
+    \draw[cAlarm, thick, -{Stealth[length=2mm]}] (100,1) -- (106,1);
+    \node[etk] at (-1.5,1) {T6: awaria węzła przy wyłączonym ESP32};
+    \node[wart] at (106,1) {251,2\,s};
+    \draw[cAlarm, dashed, thick] (86.4,0.45) -- (86.4,6.55)
+      node[above, font=\scriptsize, align=center, text=cAlarm]
+      {budżet dobowy przy\\SLA 99,9\,\%: 86,4\,s};
+  \end{tikzpicture}
+  \caption[Przerwy usługi w~testach na tle dobowego budżetu SLA]{Przerwy usługi zmierzone
+    w~testach na tle dobowego budżetu niedostępności przy SLA 99,9\,\%. Kolor zielony oznacza
+    przełączenia bez ogradzania, pomarańczowy przełączenia z~ogradzaniem węzła, czerwony awarię,
+    przy której ogrodzenie było niemożliwe. Dla T6 podano przerwę pingu VIP, dla pozostałych
+    testów przerwę portu MQTT (opracowanie własne)}
+  \label{fig:10-przerwy}
+\end{figure}
+
+O~utracie danych decyduje styk klastra z~aplikacją. Replikacja w~protokole~C z~ustawieniem
+\kod{fencing resource-and-stonith}, przy którym węzeł odcięty od klastra wstrzymuje zapisy do
+czasu ogrodzenia~\cite{drbd-guide}, nie straciła żadnego bloku. Przy awarii węzła ginie jednak
+jedna partia kolektora, czyli 0, 1--12 i~34 pomiary przy 10, 100 i~1000 urządzeń (w~T10a
+2 pomiary), ponieważ broker \ac{mqtt} potwierdza odbiór pomiaru, zanim ten trafi do
+historiana~\cite{mqtt-spec}. Znacznie więcej, 369 potwierdzonych pomiarów, straciło
+przełączenie kontrolowane A3-1, choć ping adresu \ac{vip} wykazał przerwę zaledwie 1,04\,s.
+Większość tych strat powstała wskutek powrotu urządzeń do nowego brokera, zanim kolektor był
+gotowy. Od kiedy adres \ac{vip} startuje po całej grupie usługi, przełączenia kontrolowane nie
+tracą żadnego pomiaru. Wniosek dla testów jest prosty: ping takich strat nie pokaże, potrzebna
+jest sonda na poziomie aplikacji. Ciągłość danych od urządzenia do bazy zależy wreszcie od
+samych urządzeń, od potwierdzeń i~buforowania. Przy \acs{qos}~0 urządzenia straciły 757
+pomiarów w~T1 i~890 w~T4, a~bez bufora odrzuciły 1327 pomiarów w~T4.
+
+Zasoby węzłów nie ograniczały usługi. Przy 1000 urządzeń (60\,000 pomiarów na minutę) procesor
+węzła był zajęty średnio w~14\,\%, a~przy przejęciu usługi najwyżej w~69\,\%. Replikacja
+synchroniczna obniżyła przepustowość zapisu sekwencyjnego z~482 do 306\,MB/s, a~losowego zapisu
+4\,KiB z~76,8 do 12,3~tys.~\ac{iops}.
+
+Najpoważniejszym ograniczeniem jest pojedyncze urządzenie \ac{stonith}. Jego utrata nie
+zagraża danym, gdyż bez potwierdzonego ogrodzenia klaster nie przejmuje
+zasobów~\cite{pacemaker-fencing,vanvugt2014}, ale zatrzymuje usługę. Druga słabość to
+weryfikacja pingiem, ponieważ brak odpowiedzi nie dowodzi, że węzeł jest wyłączony. Groźny byłby
+przypadek, w~którym impuls nie dociera do płyty (odłączony przewód, uszkodzony styk
+przekaźnika), a~odcięty od sieci węzeł działa dalej ze starym stanem, i~wtedy przed skutkami
+chronią już tylko zatrzymanie zasobów przez stronę bez kworum oraz wstrzymanie zapisów przez
+\ac{drbd}. Wszystkie słabe strony rozwiązania, z~obserwacjami z~testów, zestawia
+tabela~\ref{tab:09-ograniczenia}.
+
+{\footnotesize
+\begin{longtable}{@{}P{4.0cm} P{10.2cm}@{}}
+\caption{Ograniczenia rozwiązania i~ich skutki (opracowanie własne)}\label{tab:09-ograniczenia}\\
+\toprule
+\textbf{Ograniczenie, przyczyna} & \textbf{Skutek, obserwacja w~testach}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Ograniczenie, przyczyna} & \textbf{Skutek, obserwacja w~testach}\\
+\midrule
+\endhead
+\endfoot
+\bottomrule
+\endlastfoot
+\ac{api} HTTP bez \ac{tls}~\cite{rfc9846} (zasoby ESP32, prostota); urządzenie w~\ac{vlan}~1 z~węzłami,
+stacją administratora i~serwerem Zabbix
+  & token z~nagłówka \kod{X-Auth-Token} może podsłuchać każdy z~tych hostów; brak ochrony przed
+    powtórzeniem żądania i~limitu prób\\
+\liniaWiersza
+Weryfikacja wyłączenia tylko pingiem (ok.~3\,s bez odpowiedzi obu adresów węzła)
+  & w~T10a brak zasilania węzła potwierdził tylko ping; w~T10b wynik był prawdziwy, ale ping nie
+    odróżnia stanu „wyłączony” od „uruchamia się” (węzeł włączony impulsem \kod{on}
+    odpowiedział po ok.~43\,s)\\
+\liniaWiersza
+Jedno urządzenie \ac{stonith}, zasilacz, kabel i~sieć dla obu węzłów
+  & przerwa usługi 251,2\,s w~T6, w~tym ok.~102\,s oczekiwania na wygaśnięcie błędu zasobu
+    ogradzającego po powrocie urządzenia\\
+\liniaWiersza
+Zależność od BIOS-u (emulacja przycisku)
+  & w~T10a po powrocie zasilania ogrodzony węzeł uruchomił się sam (AC Recovery), wbrew
+    \kod{stonith-action=off}; wymaganie W16 obowiązuje tylko do pierwszego zaniku zasilania\\
+\liniaWiersza
+Brak zasilacza bezprzerwowego (\acs{ups})
+  & zanik napięcia w~laboratorium to przerwa całkowita (awaria wspólnej przyczyny)\\
+\liniaWiersza
+Warunki laboratoryjne
+  & T6, T10a i~T10b wykonano jednokrotnie, co wystarcza do sprawdzenia reakcji klastra, ale nie
+    do oceny rozrzutu czasów; przełącznik bez \kod{portfast}, \kod{bpduguard}
+    i~\kod{guard root} (w~incydencie z~4.10.2026 30\,s przerwy w~sieci)\\
+\liniaWiersza
+Okno ryzyka usługi \ac{ot} (broker potwierdza pomiar przed \kod{COMMIT} w~historianie)
+  & do 34 utraconych pomiarów przy 1000 urządzeń; mechanizm brokera, przez który przed poprawką
+    „VIP po grupie OT” zginęło 369 pomiarów (A3-1), pozostaje niejasny\\
+\liniaWiersza
+Wolna resynchronizacja \ac{drbd} (domyślny regulator)
+  & przy 1000 urządzeń 520\,MB w~98\,s (ok.~5,3\,MB/s) wobec 306\,MB/s zapisu na \ac{drbd};
+    w~tym czasie brak drugiej spójnej kopii\\
+\end{longtable}
+}
+
+Z~tych ograniczeń wynikają kierunki dalszych prac.
+\begin{enumerate}
+\item Najpilniejszy jest drugi poziom ogradzania, który usunie pojedynczy punkt awarii widoczny
+  w~teście T6. Rekomendowany wariant to \ac{sbd} bez dysku ze sprzętowym układem nadzorczym
+  (ang.~\emph{watchdog}) chipsetu, obsługiwanym przez sterownik \kod{iTCO_wdt}~\cite{sbd-man}:
+  węzeł bez kworum przestaje odświeżać \emph{watchdog} i~zostaje przez niego zresetowany,
+  a~ocalały uznaje go za ogrodzonego po \kod{stonith-watchdog-timeout} (w~projekcie 10\,s).
+  Spośród rozważanych wariantów, do których należały też gniazdo sterowane \kod{fence_shelly}
+  i~Intel \acs{amt}, tylko ten nie zależy ani od sieci, ani od dodatkowego urządzenia, choć
+  w~klastrze dwuwęzłowym wymaga trzeciego głosu. Do zrobienia zostają trzy kroki. Trzeba
+  sprawdzić, czy BIOS obu węzłów pozwala uzbroić \emph{watchdog},
+  wdrożyć \ac{sbd} według projektu z~\kod{cluster/fencing-level2/} i~powtórzyć test T6
+  z~pomiarem przerwy usługi.
+\item Zanim urządzenie dostanie lepsze uwierzytelnianie \ac{api}, potrzebna jest wydzielona
+  sieć zarządzania~\cite{nemeth2017}. W~samym urządzeniu przesyłanie tokenu zastąpi kod
+  \ac{hmac}~\cite{rfc2104}: agent pobiera z~\kod{/status} jednorazową wartość losową i~odsyła
+  kod \acs{hmac} tej wartości, akcji i~kanału, obliczony z~tokenem jako kluczem, więc token nie
+  pojawia się w~sieci, a~przechwyconego żądania nie da się powtórzyć. Ostrożności wymaga limit
+  prób. Powinien opóźniać odpowiedzi tylko dla adresu, który podał błędny token, ponieważ blokadę
+  całego urządzenia atakujący wykorzystałby do zatrzymania ogradzania. Zmiana dotyczy wyłącznie
+  oprogramowania układowego i~agenta~\cite{fence-agent-api}.
+\item Weryfikację skutku ogrodzenia wzmocniłby odczyt diody zasilania ze złącza panelu
+  przedniego przez transoptor do wolnego wejścia \ac{gpio}, przewidziany w~rewizji~2.0 rysunku
+  podłączenia węzła, ale pominięty w~wykonanej rewizji~2.4.
+  Dłuższa weryfikacja pingiem tego nie zastąpi, gdyż wykrycie węzła, który impuls tylko włączył,
+  wymagałoby ponad 43\,s, blisko limitu \kod{pcmk_off_timeout=45s}. Do tego czasu pomogą dwa
+  obejścia. Ogrodzony węzeł może obserwować wyzwalacz Zabbixa zgłaszający jego odpowiedź na
+  ping, a~wyłączenie AC Recovery utrzyma go wyłączonym po zaniku zasilania.
+\item Strojenie regulatora resynchronizacji \ac{drbd} (\kod{c-plan-ahead}, \kod{c-fill-target},
+  \kod{c-max-rate}, \kod{c-min-rate})~\cite{linbit-resync} skróciłoby okno bez drugiej spójnej
+  kopii, a~sprawdzi je powtórzenie przebiegu A6 z~pomiarem czasu resynchronizacji i~opóźnienia
+  zapisu. Okno ryzyka usługi \ac{ot} zamknęłoby dopiero potwierdzenie od końca do końca, w~którym
+  kolektor publikuje potwierdzenie po zatwierdzeniu partii, a~urządzenie trzyma pomiar
+  w~buforze, dopóki go nie otrzyma. Zachowanie Mosquitto przy przywróconej sesji wyjaśni izolowany
+  test na kopii brokera.
+\item Zasilacz \acs{ups} z~oprogramowaniem Network UPS Tools~\cite{nut}
+  powinien podtrzymywać węzły, urządzenie \ac{stonith} i~przełącznik. Urządzenie i~przełącznik
+  potrzebują podtrzymania co najmniej tak długiego jak węzły, ponieważ bez urządzenia klaster nie
+  przejmie usługi (T6).
+\item Usługę \ac{ot} można rozszerzyć o~maszynę wirtualną \ac{kvm} z~warstwą \ac{hmi} jako zasób
+  \kod{VirtualDomain} z~obrazem dysku na \kod{/mnt/drbd}. Wymaga to VT-x w~BIOS-ie i~dysku
+  z~\kod{cache=none}, a~pomiarem będzie porównanie przerwy usługi natywnej i~usługi
+  w~maszynie. Powiadomienia przez komunikator można dołączyć przez typ medium Webhook
+  w~Zabbixie~\cite{zabbix-manual}. Wersja 7.4 ma gotowe definicje m.in. dla Telegrama, Slacka
+  i~Microsoft Teams, a~WhatsApp wymaga własnego skryptu.
+\end{enumerate}

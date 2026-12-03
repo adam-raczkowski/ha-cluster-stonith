@@ -1,0 +1,11 @@
+513e2faf-45b3-4016-8d4f-718bc40c9081
+    Bridge br0
+        fail_mode: standalone
+        Port eno1
+            Interface eno1
+        Port br0
+            Interface br0
+                type: internal
+        Port enp1s0.100
+            Interface enp1s0.100
+    ovs_version: "3.7.1"

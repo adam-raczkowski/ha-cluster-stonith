@@ -1,0 +1,20 @@
+--- a/heartbeat/IPaddr2
++++ b/heartbeat/IPaddr2
+@@ -660,6 +660,8 @@
+ 		| grep " $ipaddr/$netmask" \
+ 		| cut -d ' ' -f2 \
+ 		| grep -v '^ipsec[0-9][0-9]*$'`"
++	# lab patch: no address on any interface -> empty result (ip_served would treat " " as a nic)
++	[ -n "$iface" ] || return 0
+ 	local iface_altname="`$IP2UTIL -f inet link show dev $iface | grep "altname" | sed 's/^[[:space:]]*//; s/altname //g' | tr '\n' ' '`"
+ 
+ 	echo "$iface $iface_altname"
+@@ -1027,7 +1029,7 @@
+ 		return 0
+ 	fi
+ 
+-	if ocf_is_true "$OCF_RESKEY_check_link_status" && $IP2UTIL -f $FAMILY addr show $cur_nic | \
++	if ocf_is_true "$OCF_RESKEY_check_link_status" && $IP2UTIL -f $FAMILY addr show ${cur_nic%% *} | \
+ 	    grep -q "[[:space:]]\(DOWN\|LOWERLAYERDOWN\)[[:space:]]"; then
+ 		echo "down"
+ 		return 0

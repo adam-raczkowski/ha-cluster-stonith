@@ -1,0 +1,27 @@
+seria 20261019-215106: 100 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 1, bufor 600; dziennik ~/ot-kampania/B1-3.log
+21:51:16 połączone 100/100, potwierdzone 1000, odrzucone 0, w buforach 0, w locie 0
+21:51:26 połączone 100/100, potwierdzone 2000, odrzucone 0, w buforach 0, w locie 0
+21:51:36 połączone 100/100, potwierdzone 3000, odrzucone 0, w buforach 0, w locie 0
+21:51:46 połączone 100/100, potwierdzone 4000, odrzucone 0, w buforach 0, w locie 0
+21:51:56 połączone 100/100, potwierdzone 5000, odrzucone 0, w buforach 0, w locie 0
+21:52:06 połączone 100/100, potwierdzone 6000, odrzucone 0, w buforach 0, w locie 0
+21:52:16 połączone 100/100, potwierdzone 7000, odrzucone 0, w buforach 0, w locie 0
+21:52:26 połączone 100/100, potwierdzone 8000, odrzucone 0, w buforach 0, w locie 0
+21:52:36 połączone 100/100, potwierdzone 9000, odrzucone 0, w buforach 0, w locie 0
+21:52:46 połączone 100/100, potwierdzone 10000, odrzucone 0, w buforach 0, w locie 0
+21:52:56 połączone 100/100, potwierdzone 11000, odrzucone 0, w buforach 0, w locie 0
+21:53:06 połączone 100/100, potwierdzone 12000, odrzucone 0, w buforach 0, w locie 0
+21:53:16 połączone 100/100, potwierdzone 13000, odrzucone 0, w buforach 0, w locie 0
+21:53:26 połączone 0/100, potwierdzone 13139, odrzucone 0, w buforach 743, w locie 0; ostatni błąd: brak odpowiedzi brokera
+21:53:36 połączone 0/100, potwierdzone 13139, odrzucone 0, w buforach 1060, w locie 0; ostatni błąd: połączenie: timed out
+21:53:46 połączone 100/100, potwierdzone 14765, odrzucone 0, w buforach 0, w locie 0
+21:53:56 połączone 100/100, potwierdzone 15765, odrzucone 0, w buforach 0, w locie 0
+21:54:06 połączone 100/100, potwierdzone 16765, odrzucone 0, w buforach 0, w locie 0
+21:54:16 połączone 100/100, potwierdzone 17765, odrzucone 0, w buforach 0, w locie 0
+21:54:26 połączone 100/100, potwierdzone 18765, odrzucone 0, w buforach 0, w locie 0
+21:54:36 połączone 100/100, potwierdzone 19765, odrzucone 0, w buforach 0, w locie 0
+21:54:46 połączone 100/100, potwierdzone 20765, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261019-215106: potwierdzone 20957, odrzucone 0, połączeń 200, zerwań 100
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/B1-3.log

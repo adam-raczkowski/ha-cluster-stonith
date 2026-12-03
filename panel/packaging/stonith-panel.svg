@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Panel STONITH</title>
+  <defs>
+    <linearGradient id="tlo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d4a5a"/>
+      <stop offset="1" stop-color="#222a34"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="12" fill="url(#tlo)"/>
+  <!-- przycisk zasilania, którym steruje przekaźnik -->
+  <path d="M23.6 16.8 A14 14 0 1 0 40.4 16.8" fill="none" stroke="#f2f4f7" stroke-width="5"
+        stroke-linecap="round"/>
+  <path d="M32 9.5 V26.5" fill="none" stroke="#f2f4f7" stroke-width="5" stroke-linecap="round"/>
+  <!-- dwa węzły: włączony i wyłączony (kolory stanów z panelu) -->
+  <circle cx="15" cy="49" r="5.5" fill="#2e9d4a"/>
+  <circle cx="49" cy="49" r="5.5" fill="#d0453a"/>
+</svg>

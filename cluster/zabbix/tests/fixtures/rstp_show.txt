@@ -1,0 +1,22 @@
+---- br0 ----
+Root ID:
+  stp-priority    32769
+  stp-system-id   d0:09:c8:ef:d7:80
+  stp-hello-time  2s
+  stp-max-age     20s
+  stp-fwd-delay   15s
+  root-port       eno1
+  root-path-cost  20000
+
+Bridge ID:
+  stp-priority    61440
+  stp-system-id   90:b1:1c:73:7d:62
+  stp-hello-time  2s
+  stp-max-age     20s
+  stp-fwd-delay   15s
+
+  Interface  Role       State      Cost     Pri.Nbr 
+  ---------- ---------- ---------- -------- -------
+  eno1       Root       Forwarding 20000    128.1
+  enp1s0.100 Alternate  Discarding 20000    128.2
+

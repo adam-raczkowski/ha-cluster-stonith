@@ -1,0 +1,30 @@
+Pomiar co 0.2 s, próg 0.5 s: vip=192.168.0.50, node1=192.168.0.10, node2=192.168.0.11, mqtt=tcp:192.168.0.50:1883, pgsql=tcp:192.168.0.50:5432
+vip (192.168.0.50): przerwa 0.62 s, utracone 2, od 22:14:55.907 do 22:14:56.532
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000111
+node1 (192.168.0.10): przerwa 0.62 s, utracone 2, od 22:14:55.916 do 22:14:56.539
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000131
+pgsql (192.168.0.50:5432): przerwa 0.60 s, utracone 2, od 22:14:55.983 do 22:14:56.584
+mqtt (192.168.0.50:1883): przerwa 0.60 s, utracone 2, od 22:14:55.983 do 22:14:56.584
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000090
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000109
+pgsql (192.168.0.50:5432): przerwa 1.00 s, utracone 4, od 22:14:56.984 do 22:14:57.986
+mqtt (192.168.0.50:1883): przerwa 1.00 s, utracone 4, od 22:14:56.984 do 22:14:57.986
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000107
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000090
+vip (192.168.0.50): przerwa 0.83 s, utracone 3, od 22:14:57.155 do 22:14:57.989
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000066
+node1 (192.168.0.10): przerwa 0.83 s, utracone 3, od 22:14:57.163 do 22:14:57.997
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000097
+vip (192.168.0.50): przerwa 27.04 s, utracone 129, od 22:15:07.556 do 22:15:34.595
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000141
+pgsql (192.168.0.50:5432): przerwa 27.27 s, utracone 135, od 22:15:07.390 do 22:15:34.661
+mqtt (192.168.0.50:1883): przerwa 27.27 s, utracone 135, od 22:15:07.391 do 22:15:34.661
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000107
+   -> Zabbix: processed: 3; failed: 0; total: 3; seconds spent: 0.000113
+
+Podsumowanie (przerwy dłuższe niż próg):
+  vip: 3 przerw, najdłuższa 27.04 s
+  node1: 2 przerw, najdłuższa 0.83 s
+  node2: 0 przerw, najdłuższa 0.00 s
+  mqtt: 3 przerw, najdłuższa 27.27 s
+  pgsql: 3 przerw, najdłuższa 27.27 s

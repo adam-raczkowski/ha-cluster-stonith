@@ -1,0 +1,6 @@
+seria 20261020-215521: urzadzen 100, interwal 1.0, qos 1, bufor 600, broker 192.168.0.50:1883, temat zaklad
+wygenerowane pomiary: 33043, potwierdzone: 33043, odrzucone przez urządzenia: 0
+w bazie: 33041, utracone potwierdzone (RPO): 2 — np. ['plc0040:159', 'plc0092:159'], dostarczone bez potwierdzenia: 0
+powtórzenia: 10 (pomiarów z powtórzeniami: 10)
+najdłuższa przerwa potwierdzeń: 25.081 s, zapisu w bazie (RTO): 25.202 s
+największe opóźnienie zapisu: 25.625 s, opróżnianie zaległości po przerwie: 0.94 s

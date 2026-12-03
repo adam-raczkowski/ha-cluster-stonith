@@ -1,0 +1,113 @@
+
+\documentclass[12pt, a4paper, twoside, titlepage]{report}
+
+\PassOptionsToPackage{obeyspaces,spaces,hyphens}{url}
+\input{settings} % ustawienia i makra szablonu WIT — nie zmieniać bez powodu
+
+\newcommand{\stKierunek}{Informatyka Techniczna}
+\newcommand{\stKodKierunku}{ITE}
+\newcommand{\stSpecjalnosc}{Systemy i Sieci Komputerowe}
+\newcommand{\stKodSpecjalnosci}{ISK}
+\newcommand{\stCzyMgr}{0} % 0 = inżynierska
+\newcommand{\stTytulPL}{Projekt i wdrożenie dwuwęzłowego klastra wysokiej dostępności}
+\newcommand{\stTytulAng}{Design and implementation of a two-node high-availability cluster}
+\newcommand{\stAutor}{Adam Raczkowski}
+\newcommand{\stOpiekun}{dr inż. Marcin Markowski, prof. uczelni}
+\newcommand{\stSlowaKluczowe}{klaster wysokiej dostępności, Pacemaker, DRBD, STONITH, ESP32}
+\newcommand{\stRok}{2026}
+
+\SetMetaData
+
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{3}
+\makeatletter
+\patchcmd{\l@chapter}{\vskip 1.0em \@plus\p@}{\vskip 0.25em \@plus\p@}{}%
+  {\PackageWarningNoLine{praca}{Nie zmieniono odstepu rozdzialow w spisie tresci}}
+\makeatother
+
+\RequirePackage{url}
+\DeclareUrlCommand\kod{\urlstyle{tt}}
+\newcommand{\wezel}[1]{\texttt{#1}}        % nazwy hostów
+\usepackage{tikz}                          % rysunki przenoszone z dokumentacji technicznej
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,calc,fit,backgrounds}
+\definecolor{cLan}{RGB}{30,108,173}      % sieć LAN labu
+\definecolor{cDirect}{RGB}{29,138,76}    % kabel bezpośredni 2,5 GbE
+\definecolor{cRelay}{RGB}{184,80,15}     % przekaźniki / STONITH
+\definecolor{cAlarm}{RGB}{180,42,34}     % błędy, awarie
+\definecolor{cVlan}{RGB}{122,62,160}     % VLAN 100, tunel, usługa OT
+\definecolor{cGray}{RGB}{90,102,114}
+\definecolor{cBg}{RGB}{246,247,249}
+\definecolor{cBgNode}{RGB}{232,240,248}
+\definecolor{cBgSt}{RGB}{255,244,234}
+\tikzset{
+  >={Stealth[length=2.2mm]},
+  urz/.style={draw=black!70, thick, rounded corners=2pt, fill=white,
+              align=center, font=\small, inner sep=5pt},
+  wezel/.style={urz, fill=cBgNode},
+  ston/.style={urz, draw=cRelay, very thick, fill=cBgSt},
+  opis/.style={font=\scriptsize, align=center, text=black!80},
+  kLan/.style={draw=cLan, line width=1.1pt},
+  kDirect/.style={draw=cDirect, line width=1.7pt},
+  kVlan/.style={draw=cVlan, line width=1.1pt},
+  kRelay/.style={draw=cRelay, line width=0.8pt, double, double distance=1.3pt},
+  port/.style={draw=black!70, fill=cLan!12, font=\scriptsize\ttfamily,
+               inner sep=2pt, minimum height=4.2mm},
+  bezdziel/.style={execute at begin node={\hyphenpenalty=10000 \exhyphenpenalty=10000 }},
+}
+\usepackage{booktabs,tabularx,longtable,array}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\usepackage{colortbl}
+\newcommand{\liniaWiersza}{\arrayrulecolor{black!30}\midrule[0.3pt]\arrayrulecolor{black}}
+\lstdefinestyle{esp32}{
+  language=C++, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true,
+  upquote=true, float=htb, morekeywords={constexpr,static_assert,nullptr,uint8_t,uint32_t,size_t},
+  literate={ą}{{\k{a}}}1 {ć}{{\'c}}1 {ę}{{\k{e}}}1 {ł}{{\l{}}}1 {ń}{{\'n}}1 {ó}{{\'o}}1
+           {ś}{{\'s}}1 {ż}{{\.z}}1 {ź}{{\'z}}1 {Ż}{{\.Z}}1 {Ś}{{\'S}}1 {Ó}{{\'O}}1
+           {—}{{--}}2
+}
+\usepackage{siunitx}
+\sisetup{locale=DE, detect-all}            % przecinek dziesiętny, odstęp przed jednostką
+
+\RequirePackage[
+    backend=biber,
+    style=numeric,
+    sorting=none,
+    urldate=iso,
+    seconds=true
+]{biblatex}
+\addbibresource{bibliografia.bib}
+\setcounter{biburlnumpenalty}{100}
+\setcounter{biburlucpenalty}{100}
+\setcounter{biburllcpenalty}{100}
+
+\input{akronimy}
+
+\begin{document}
+
+\StronaTytulowa
+\include{streszczenie}
+\SpisTresci
+\setcounter{tocdepth}{1} % spis kończy się wpisem tocdepth=0 (dodatki); przywrócić dla listy skrótów
+\ShowAcronyms{longtable} % lof nakłada dłuższe skróty (DRBD, STONITH) na rozwinięcia
+
+\pagenumbering{arabic}
+\pagestyle{plain} % numer strony na dole każdej strony; szablon WIT zostawia po spisie treści styl empty
+
+\include{rozdzialy/01-wstep}
+\include{rozdzialy/02-analiza-potrzeb}
+\include{rozdzialy/03-przeglad-rozwiazan}
+\include{rozdzialy/04-projekt-systemu}
+\include{rozdzialy/05-urzadzenie-stonith}
+\include{rozdzialy/06-implementacja}
+\include{rozdzialy/07-testy}
+\include{rozdzialy/08-podsumowanie}
+
+\printbibliography[heading=bibintoc, title={Spis literatury}]
+
+\appendix
+\addtocontents{toc}{\protect\setcounter{tocdepth}{0}} % dodatki w spisie tylko tytułem
+\include{dodatki/A-schematy}
+\include{dodatki/D-repozytorium}
+
+\end{document}

@@ -1,0 +1,54 @@
+\begin{tikzpicture}[scale=0.97, transform shape]
+  \node[urz, minimum width=11.2cm, minimum height=1.5cm] (s1) at (0,5.2)
+    {\textbf{Przełącznik S1} -- Cisco Catalyst C1000-24T-4G-L, IOS 15.2(7)E6\\
+     zarządzanie \texttt{192.168.0.3}, korzeń drzewa RSTP (priorytet 32769)};
+  \node[wezel, minimum width=4.2cm, minimum height=2.6cm] (n1) at (-5.3,1.4)
+    {\textbf{node1}\\Dell OptiPlex 990\\[2pt]
+     {\scriptsize \texttt{eno1}: Intel 82579LM}\\{\scriptsize \texttt{enp1s0}: Realtek RTL8125}};
+  \node[wezel, minimum width=4.2cm, minimum height=2.6cm] (n2) at (5.3,1.4)
+    {\textbf{node2}\\Dell OptiPlex 9010\\[2pt]
+     {\scriptsize \texttt{eno1}: Intel 82579LM}\\{\scriptsize \texttt{enp1s0}: Realtek RTL8125}};
+  \node[port] (n1eno) at ($(n1.north)+(0.7,0)$) {eno1};
+  \node[port] (n2eno) at ($(n2.north)+(-0.7,0)$) {eno1};
+  \node[port, fill=cDirect!18] (n1enp) at ($(n1.south)+(-0.9,0)$) {enp1s0};
+  \node[port, fill=cDirect!18] (n2enp) at ($(n2.south)+(0.9,0)$) {enp1s0};
+  \node[port, fill=cRelay!18] (n1pwr) at (n1.east) {PWR};
+  \node[port, fill=cRelay!18] (n2pwr) at (n2.west) {PWR};
+  \node[ston, minimum width=3.4cm, minimum height=2.6cm] (e) at (0,1.4)
+    {\textbf{STONITH}\\ESP32 DevKit V1\\W5500 + HW-279\\\texttt{192.168.0.20}};
+  \node[port] (erj) at (e.north) {RJ45};
+  \node[port, fill=cRelay!18] (k1) at (e.west) {K1};
+  \node[port, fill=cRelay!18] (k2) at (e.east) {K2};
+  \node[port, fill=black!10] (usb) at (e.south) {USB};
+  \node[port] (g4) at (n1eno |- s1.south) {Gi1/0/4};
+  \node[port] (g3) at (n2eno |- s1.south) {Gi1/0/3};
+  \node[port] (pe) at (s1.south) {Gi1/0/6};
+  \node[port] (pr) at ($(s1.north)+(-3.6,0)$) {Gi1/0/1};
+  \node[port] (pq) at ($(s1.north)+(3.6,0)$) {Gi1/0/5};
+  \node[urz, minimum width=5.0cm] (er) at (-3.6,7.9)
+    {\textbf{Router TP-Link ER605 v2}\\LAN \texttt{192.168.0.1}: brama, DNS, DHCP\\
+     WireGuard \texttt{10.20.0.1}, UDP 51822};
+  \node[urz, minimum width=5.0cm] (qd) at (3.6,7.9)
+    {\textbf{QDevice} -- Raspberry Pi 4\\\texttt{192.168.0.12}\\\texttt{corosync-qnetd}, TCP 5403};
+  \draw[kLan] (n1eno.north) -- node[opis, left] {1\,GbE} (g4.south);
+  \draw[kLan] (n2eno.north) -- node[opis, right] {1\,GbE} (g3.south);
+  \draw[kLan] (erj.north) -- node[opis, right] {100\,Mb/s} (pe.south);
+  \draw[kLan] (er.south) -- (pr.north);
+  \draw[kLan] (qd.south) -- (pq.north);
+  \draw[draw=black!55, line width=1.1pt] (er.north) -- ++(0,0.55)
+    node[opis, above] {port WAN: sieć nadrzędna (poza zakresem opisu)};
+  \draw[kRelay] (k1.west) -- (n1pwr.east);
+  \draw[kRelay] (k2.east) -- (n2pwr.west);
+  \draw[kDirect] (n1enp.south) -- ++(0,-1.45) -| (n2enp.south);
+  \node[opis, text=cDirect, anchor=north] at (0,-1.7)
+    {kabel bezpośredni \texttt{enp1s0} $\leftrightarrow$ \texttt{enp1s0}: 2500\,Mb/s, pełny dupleks};
+  \node[opis, anchor=north] at (usb.south) {micro-USB: zasilanie 5\,V,\\konsola szeregowa};
+  \begin{scope}[shift={(-7.3,-2.75)}]
+    \draw[kLan] (0.6,0) -- (1.5,0);
+    \node[opis, anchor=west] at (1.6,0) {Ethernet do S1};
+    \draw[kDirect] (4.6,0) -- (5.5,0);
+    \node[opis, anchor=west] at (5.6,0) {kabel bezpośredni 2,5\,GbE};
+    \draw[kRelay] (9.8,0) -- (10.7,0);
+    \node[opis, anchor=west] at (10.8,0) {przewody COM--NO przekaźnika};
+  \end{scope}
+\end{tikzpicture}

@@ -1,0 +1,50 @@
+\begin{tikzpicture}[
+  ifc/.style={draw=black!70, thick, fill=white, rounded corners=1.5pt, align=center,
+              font=\scriptsize, minimum width=5.0cm, inner sep=3.5pt},
+  ]
+  \node[urz, minimum width=12.4cm] (s1) at (0,7.6)
+    {\textbf{S1}, Cisco Catalyst 1000; porty węzłów: ramki bez znacznika, VLAN 1 (PVID 1)};
+  \node[ifc, fill=cLan!10] (aeno) at (-4.4,5.8)
+    {\texttt{eno1}, Intel 82579LM, 1\,GbE\\port mostu, bez adresu IP};
+  \node[ifc, fill=cBgNode] (abr) at (-4.4,4.05)
+    {\textbf{\texttt{br0}}, most OVS z~RSTP (priorytet 61440)\\
+     \texttt{192.168.0.10/24}, brama \texttt{192.168.0.1}\\
+     MAC mostu = MAC \texttt{eno1}};
+  \node[ifc, fill=cVlan!10] (avl) at (-4.4,2.3)
+    {\texttt{enp1s0.100}, VLAN 100, MTU 1500\\port mostu, bez adresu IP};
+  \node[ifc, fill=cDirect!12] (aenp) at (-4.4,0.7)
+    {\texttt{enp1s0}, Realtek RTL8125, 2,5\,GbE\\\texttt{10.10.10.1/30}, MTU 9000};
+  \node[ifc, fill=cLan!10] (beno) at (4.4,5.8)
+    {\texttt{eno1}, Intel 82579LM, 1\,GbE\\port mostu, bez adresu IP};
+  \node[ifc, fill=cBgNode] (bbr) at (4.4,4.05)
+    {\textbf{\texttt{br0}}, most OVS z~RSTP (priorytet 61440)\\
+     \texttt{192.168.0.11/24}, brama \texttt{192.168.0.1}\\
+     MAC mostu = MAC \texttt{eno1}};
+  \node[ifc, fill=cVlan!10] (bvl) at (4.4,2.3)
+    {\texttt{enp1s0.100}, VLAN 100, MTU 1500\\port mostu, bez adresu IP};
+  \node[ifc, fill=cDirect!12] (benp) at (4.4,0.7)
+    {\texttt{enp1s0}, Realtek RTL8125, 2,5\,GbE\\\texttt{10.10.10.2/30}, MTU 9000};
+  \foreach \p in {a,b} {
+    \draw[kLan] (\p eno) -- (\p br);
+    \draw[kVlan] (\p br) -- (\p vl);
+    \draw[kVlan] (\p vl) -- (\p enp);
+  }
+  \node[opis, anchor=west] at ($(avl.south)!0.5!(aenp.north)+(0.1,0)$) {znacznik 802.1Q};
+  \node[opis, anchor=west] at ($(bvl.south)!0.5!(benp.north)+(0.1,0)$) {znacznik 802.1Q};
+  \begin{scope}[on background layer]
+    \node[draw=black!60, thick, rounded corners=4pt, fill=black!4, inner sep=7pt,
+          fit=(aeno)(abr)(avl)(aenp)] (abox) {};
+    \node[draw=black!60, thick, rounded corners=4pt, fill=black!4, inner sep=7pt,
+          fit=(beno)(bbr)(bvl)(benp)] (bbox) {};
+  \end{scope}
+  \node[font=\small\bfseries, anchor=south west] at (abox.north west) {node1};
+  \node[font=\small\bfseries, anchor=south east] at (bbox.north east) {node2};
+  \draw[kLan] (aeno.north) -- node[opis, right] {\texttt{Gi1/0/4}} (aeno.north |- s1.south);
+  \draw[kLan] (beno.north) -- node[opis, left] {\texttt{Gi1/0/3}} (beno.north |- s1.south);
+  \draw[kDirect] (aenp.east) -- node[opis, above, text=cDirect] {kabel 2,5\,GbE} (benp.west);
+  \node[opis, anchor=north, text width=14.4cm, bezdziel] at (0,-0.35)
+    {\textcolor{cDirect}{\textbf{Ramki bez znacznika}}: sieć \texttt{10.10.10.0/30} (replikacja DRBD
+     i~łącze~1 Corosync); RSTP ich nie dotyczy.\\[1pt]
+     \textcolor{cVlan}{\textbf{Ramki ze znacznikiem VLAN 100}}: połączenie mostów
+     \texttt{br0}; RSTP blokuje je po stronie node2.};
+\end{tikzpicture}

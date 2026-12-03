@@ -1,0 +1,57 @@
+\begin{tikzpicture}[
+  etap/.style={draw=black!70, thick, rounded corners=2pt, fill=cBgNode, align=left,
+               font=\scriptsize\bfseries, text width=2.8cm, minimum height=1.05cm,
+               inner sep=3pt},
+  skr/.style={draw=black!45, rounded corners=1.5pt, fill=white, align=left,
+              font=\scriptsize, text width=5.6cm, minimum height=1.05cm, inner sep=3pt,
+              bezdziel},
+  zal/.style={font=\scriptsize, text=black!80, anchor=west, align=left, text width=4.3cm,
+              inner sep=1pt, bezdziel},
+  ]
+  \node[etap] (e1) at (0,0)      {1.~System i~pakiety};
+  \node[etap] (e2) at (0,-1.4)   {2.~Sieć};
+  \node[etap] (e3) at (0,-2.8)   {3.~Klaster bazowy};
+  \node[etap] (e4) at (0,-4.2)   {4.~Poprawki oprogramowania};
+  \node[etap, fill=cBgSt, draw=cRelay] (e5) at (0,-5.6) {5.~Ogradzanie (STONITH i~DRBD)};
+  \node[etap] (e6) at (0,-7.0)   {6.~Zabezpieczenia węzłów};
+  \node[etap, fill=cVlan!10] (e7) at (0,-8.4) {7.~Usługa OT};
+  \node[etap, fill=cDirect!12] (e8) at (0,-9.8) {8.~Monitoring i~powiadomienia};
+  \node[skr, right=0.45cm of e1] (s1)
+    {Ubuntu Server 26.04~LTS, wolumin LVM \kod{vg_cluster/lv_drbd}, nazwy węzłów
+     w~\kod{/etc/hosts}, pakiety klastra};
+  \node[skr, right=0.45cm of e2] (s2)
+    {netplan: \kod{00-direct.yaml}, \kod{01-br0.yaml}; baza OVS: \kod{rstp-priority.sh};
+     systemd: \kod{wait-online-klaster.conf}};
+  \node[skr, right=0.45cm of e3] (s3)
+    {Corosync z~dwoma łączami, QDevice, zasób DRBD \kod{r0}; zasoby \kod{DRBD_r0-clone},
+     \kod{DRBD_FS}, \kod{ClusterVIP}, \kod{ping_lan}};
+  \node[skr, right=0.45cm of e4] (s4)
+    {\kod{ipaddr2-altname.patch}, \kod{crm-fence-peer-pacemaker3.patch}; instalacja przez
+     \kod{dpkg-divert}};
+  \node[skr, right=0.45cm of e5] (s5)
+    {\kod{install-agent.sh}, \kod{stonith-setup.sh}, \kod{logind-klaster.conf};
+     w~\kod{r0.res}: \kod{fencing resource-and-stonith}};
+  \node[skr, right=0.45cm of e6] (s6)
+    {\kod{cluster/security/}: zapora nftables, \kod{needrestart}, harmonogram aktualizacji;
+     \kod{rolling-restart}};
+  \node[skr, right=0.45cm of e7] (s7)
+    {\kod{install-node.sh} (oba węzły), \kod{init-data.sh} (Primary), \kod{pcs-ot.sh},
+     \kod{pcs-vip-po-ot.sh}};
+  \node[skr, right=0.45cm of e8] (s8)
+    {węzły: \kod{install-agent-node.sh}; serwer: \kod{install-odbc.sh}, \kod{provision.py},
+     \kod{services.py}, \kod{dashboards.py}, \kod{notifications.py}};
+  \node[zal] at ([xshift=0.35cm]s1.east) {te same wersje pakietów na obu węzłach};
+  \node[zal] at ([xshift=0.35cm]s2.east) {kabel 2,5\,GbE niesie łącze~1 Corosync i~replikację DRBD};
+  \node[zal] at ([xshift=0.35cm]s3.east) {pierwsza synchronizacja DRBD przed uruchomieniem usług};
+  \node[zal] at ([xshift=0.35cm]s4.east) {przed pierwszym przełączeniem usługi};
+  \node[zal] at ([xshift=0.35cm]s5.east) {tryb DRBD dopiero przy działającym STONITH i~poprawionym handlerze};
+  \node[zal] at ([xshift=0.35cm]s6.east) {zapora włączana z~automatycznym wycofaniem};
+  \node[zal] at ([xshift=0.35cm]s7.east) {dane usługi na zamontowanym \kod{/mnt/drbd}};
+  \node[zal] at ([xshift=0.35cm]s8.east) {pozycje usługi OT wymagają roli bazy z~etapu~7};
+  \foreach \a/\b in {e1/e2, e2/e3, e3/e4, e4/e5, e5/e6, e6/e7, e7/e8} {
+    \draw[->, thick] (\a) -- (\b);
+  }
+  \foreach \i in {1,...,8} {
+    \draw[black!40] (e\i) -- (s\i);
+  }
+\end{tikzpicture}

@@ -1,0 +1,26 @@
+\begin{tikzpicture}[
+  ctx/.style={draw=black!70, thick, rounded corners=2pt, align=center, font=\scriptsize,
+              text width=6.0cm, inner sep=5pt, bezdziel},
+  zew/.style={urz, font=\scriptsize, minimum width=2.7cm},
+  ]
+  \node[ctx, fill=cLan!10] (loop) at (0,3.3)
+    {\textbf{pętla \texttt{loop()}}, priorytet 1\\serwer HTTP na porcie 80; nadzór W5500 co 5\,s};
+  \node[ctx, fill=cDirect!12] (rel) at (0,1.3)
+    {\textbf{zadanie \texttt{relays}}, priorytet 10, takt 5\,ms\\maszyny stanów impulsów obu kanałów, zapis wyjść};
+  \node[ctx, fill=cRelay!12] (fuse) at (0,-0.7)
+    {\textbf{timer \texttt{relay\_fuse}}, co 10\,ms\\odczyt fizycznego stanu wyjść; po 9980\,ms stanu wysokiego wymusza stan niski};
+  \node[zew] (cli) at (-5.9,3.3) {klient HTTP:\\agent, panel,\\monitoring};
+  \node[zew] (w5) at (5.9,3.3) {W5500\\(SPI, reset GPIO4)};
+  \node[zew] (gpio) at (5.9,0.3) {GPIO25, GPIO26:\\przekaźniki K1, K2};
+  \node[zew, dashed] (wdt) at (-5.9,0.3) {\emph{task watchdog}\\8\,s, potem restart};
+  \draw[<->] (cli) -- node[opis, above] {HTTP} (loop);
+  \draw[<->] (loop) -- node[opis, above] {SPI} (w5);
+  \draw[->] (loop) -- node[opis, right] {przyjęta akcja (pod muteksem)} (rel);
+  \draw[->] (rel.east) -- ++(0.45,0) |- ([yshift=2.5mm]gpio.west);
+  \draw[<->] (fuse.east) -- ++(0.45,0) |- ([yshift=-2.5mm]gpio.west);
+  \node[opis, anchor=south] at (gpio.north) {zapis: zadanie \texttt{relays}};
+  \node[opis, anchor=north] at (gpio.south) {odczyt, wymuszenie LOW:\\bezpiecznik};
+  \draw[->, dashed] (wdt.east) -- ++(0.45,0) |- ([yshift=-3mm]loop.west);
+  \draw[->, dashed] (wdt.east) -- ++(0.45,0) |- (rel.west);
+  \draw[->, dashed] (fuse) -- node[opis, right] {przerwij akcję} (rel);
+\end{tikzpicture}

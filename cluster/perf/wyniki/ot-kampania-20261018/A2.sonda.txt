@@ -1,0 +1,6 @@
+seria 20261018-144431: urzadzen 100, interwal 1.0, qos 1, bufor 600, broker 192.168.0.50:1883, temat zaklad
+wygenerowane pomiary: 20638, potwierdzone: 20638, odrzucone przez urządzenia: 0
+w bazie: 20638, utracone potwierdzone (RPO): 0, dostarczone bez potwierdzenia: 0
+powtórzenia: 11 (pomiarów z powtórzeniami: 11)
+najdłuższa przerwa potwierdzeń: 17.858 s, zapisu w bazie (RTO): 18.329 s
+największe opóźnienie zapisu: 18.984 s, opróżnianie zaległości po przerwie: 0.846 s

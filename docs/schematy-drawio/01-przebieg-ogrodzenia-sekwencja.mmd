@@ -1,0 +1,27 @@
+---
+title: Ogrodzenie węzła aktywnego i przejęcie usługi (T4 / T8)
+---
+sequenceDiagram
+  autonumber
+  participant A as Węzeł A (aktywny)
+  participant C as Corosync + QDevice
+  participant P as Pacemaker (węzeł B)
+  participant F as fence_esp32 (węzeł B)
+  participant E as ESP32 STONITH
+  participant R as Zasoby węzła B
+  A--xC: awaria: panic jądra (T4) / izolacja (T8)
+  Note over A,C: token 3 s + consensus 3,6 s; DRBD rozłączony, I/O wstrzymane
+  C->>P: utrata członkostwa A, kworum 2 z 3 (B + QDevice)
+  P->>F: off plug=N (stonith-action=off)
+  F->>E: POST /off, X-Auth-Token
+  E-->>F: przyjęto, seq, impuls 8000 ms
+  E->>A: przekaźnik K: styk NO zwarty 8 s (PWR_SW)
+  Note over A: twarde wyłączenie przez PCH, niezależnie od OS
+  F->>E: GET /status (busy, seq)
+  E-->>F: impuls zakończony
+  F->>A: ping 3 × 1 s
+  A--xF: brak odpowiedzi
+  F-->>P: Success: Powered OFF (≈ 11–12 s)
+  P->>R: promote DRBD → mount DRBD_FS → start g_ot → start ClusterVIP
+  R-->>P: usługa dostępna (RPO bloków 0, RPO aplikacji: 1 partia)
+  Note over P,R: zmierzone: T4 ogrodzenie 14,3 s / przerwa VIP 24,4 s; T8 11,2 s / 22,9 s; kampania OT 20–25 s / 24–29 s

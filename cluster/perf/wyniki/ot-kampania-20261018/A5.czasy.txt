@@ -1,0 +1,7 @@
+2026-10-18 16:05:50 start A5: urządzeń 10, QoS 1, bufor 600
+2026-10-18 16:05:50 pełne tempo: 4011 100 0.137887
+2026-10-18 16:06:50 ZDARZENIE — wykonaj i utwórz ~/ot-kampania/A5.zdarzenie
+2026-10-18 16:06:54 zdarzenie zgłoszone
+2026-10-18 16:08:04 usługa i zaległości w normie: 600 10 0.105317
+2026-10-18 16:08:05 symulator zatrzymany: koniec serii 20261018-160550: potwierdzone 1340, odrzucone 0, połączeń 20, zerwań 10
+2026-10-18 16:08:05 koniec A5

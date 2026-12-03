@@ -1,0 +1,25 @@
+seria 20261018-144431: 100 urządzeń → 192.168.0.50:1883, co 1.0 s, QoS 1, bufor 600; dziennik ~/ot-kampania/A2.log
+14:44:41 połączone 100/100, potwierdzone 1002, odrzucone 0, w buforach 0, w locie 0
+14:44:51 połączone 100/100, potwierdzone 2002, odrzucone 0, w buforach 0, w locie 0
+14:45:01 połączone 100/100, potwierdzone 3002, odrzucone 0, w buforach 0, w locie 0
+14:45:11 połączone 100/100, potwierdzone 4002, odrzucone 0, w buforach 0, w locie 0
+14:45:21 połączone 100/100, potwierdzone 5002, odrzucone 0, w buforach 0, w locie 0
+14:45:31 połączone 100/100, potwierdzone 6002, odrzucone 0, w buforach 0, w locie 0
+14:45:41 połączone 100/100, potwierdzone 7002, odrzucone 0, w buforach 0, w locie 0
+14:45:51 połączone 100/100, potwierdzone 8002, odrzucone 0, w buforach 0, w locie 0
+14:46:01 połączone 100/100, potwierdzone 9002, odrzucone 0, w buforach 0, w locie 0
+14:46:11 połączone 100/100, potwierdzone 10002, odrzucone 0, w buforach 0, w locie 0
+14:46:21 połączone 100/100, potwierdzone 11002, odrzucone 0, w buforach 0, w locie 0
+14:46:31 połączone 100/100, potwierdzone 12002, odrzucone 0, w buforach 0, w locie 0
+14:46:41 połączone 0/100, potwierdzone 12576, odrzucone 0, w buforach 426, w locie 0; ostatni błąd: połączenie: [Errno 111] Connection refused
+14:46:51 połączone 0/100, potwierdzone 12576, odrzucone 0, w buforach 1424, w locie 0; ostatni błąd: połączenie: [Errno 111] Connection refused
+14:47:01 połączone 100/100, potwierdzone 15001, odrzucone 0, w buforach 0, w locie 0
+14:47:11 połączone 100/100, potwierdzone 16001, odrzucone 0, w buforach 0, w locie 0
+14:47:21 połączone 100/100, potwierdzone 17001, odrzucone 0, w buforach 0, w locie 0
+14:47:31 połączone 100/100, potwierdzone 18001, odrzucone 0, w buforach 0, w locie 0
+14:47:41 połączone 100/100, potwierdzone 19001, odrzucone 0, w buforach 0, w locie 0
+14:47:51 połączone 100/100, potwierdzone 20001, odrzucone 0, w buforach 0, w locie 0
+
+kończę: opróżnianie buforów…
+koniec serii 20261018-144431: potwierdzone 20638, odrzucone 0, połączeń 200, zerwań 100
+weryfikacja: python3 tools/ot_probe.py --password-file PLIK ~/ot-kampania/A2.log

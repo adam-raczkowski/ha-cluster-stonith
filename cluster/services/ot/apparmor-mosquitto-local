@@ -1,0 +1,6 @@
+# /etc/apparmor.d/local/mosquitto (oba węzły) — rozszerzenie profilu AppArmor brokera z pakietu
+# apparmor (/etc/apparmor.d/mosquitto, hak „include if exists <local/mosquitto>”). Profil pakietu
+# pozwala brokerowi pisać tylko w /var/lib/mosquitto; usługa OT trzyma trwałość, kolejki i plik
+# haseł na DRBD. Bez tego wpisu start kończy się „Unable to open pwfile” (odmowa w dzienniku jądra).
+/mnt/drbd/mosquitto/ r,
+/mnt/drbd/mosquitto/** rwk,
